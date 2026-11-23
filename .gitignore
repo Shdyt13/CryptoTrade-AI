@@ -1,6 +1,8 @@
 # --- Python Backend ---
 backend/venv/
 backend/__pycache__/
+**/__pycache__/
+backend1.1/models/*.pkl
 *.pyc
 .env
 

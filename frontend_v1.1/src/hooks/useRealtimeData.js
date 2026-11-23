@@ -24,6 +24,13 @@ const resolveWsUrl = () => {
 export const API_URL = resolveApiUrl();
 export const WS_URL = resolveWsUrl();
 
+const resolveHorizonDays = (timeframe) => {
+  if (timeframe === '30d') return 30;
+  if (timeframe === '7d') return 7;
+  if (timeframe === '3d') return 3;
+  return 1;
+};
+
 // Fallback kalkulasi rentang keputusan Buy/Hold/Sell & Auto Buy/Sell di sisi klien
 export const computeClientDecision = (currentPrice, predictedPrice, changePercent, horizonDays = 1) => {
   const curr = Number(currentPrice || 0);
@@ -35,9 +42,9 @@ export const computeClientDecision = (currentPrice, predictedPrice, changePercen
   const scale = Math.max(Math.sqrt(Math.max(horizonDays, 1)), 1);
   const score = Math.max(-4.0, Math.min(4.0, pct / scale));
 
-  const logitBuy = 0.42 * score;
-  const logitSell = -0.42 * score;
-  const logitHold = 0.35 - 0.22 * Math.abs(score);
+  const logitBuy = 0.45 * score;
+  const logitSell = -0.45 * score;
+  const logitHold = 0.45 - 0.24 * Math.abs(score);
 
   const maxLogit = Math.max(logitBuy, logitSell, logitHold);
   const expBuy = Math.exp(logitBuy - maxLogit);
@@ -60,7 +67,7 @@ export const computeClientDecision = (currentPrice, predictedPrice, changePercen
   if (buyScore >= sellScore && buyScore >= holdScore) decision = 'BUY';
   else if (sellScore >= buyScore && sellScore >= holdScore) decision = 'SELL';
 
-  const volPct = Math.max(0.015, Math.min(0.08, 0.022 * Math.sqrt(Math.max(horizonDays, 1))));
+  const volPct = Math.max(0.015, Math.min(0.10, 0.022 * Math.sqrt(Math.max(horizonDays, 1))));
   let autoBuy = curr * (1 - 0.55 * volPct);
   let autoSell = Math.max(pred, curr * (1 + 0.75 * volPct));
   let stopLoss = autoBuy * (1 - 0.75 * volPct);
@@ -80,6 +87,7 @@ export const computeClientDecision = (currentPrice, predictedPrice, changePercen
     buy_score: buyScore,
     hold_score: holdScore,
     sell_score: sellScore,
+    score_type: 'signal_strength',
     auto_buy_price: Math.round(autoBuy),
     auto_sell_price: Math.round(autoSell),
     stop_loss_price: Math.round(stopLoss),
@@ -197,7 +205,7 @@ export const useLatestPrice = (coin = 'ETH') => {
         if (!res.ok) return;
         const data = await res.json();
         if (active && data) setRestPrice(data);
-      } catch (err) {
+      } catch {
         // ignore transient network errors
       }
     };
@@ -214,7 +222,6 @@ export const useLatestPrice = (coin = 'ETH') => {
     (coinKey === 'ETH' ? marketData?.price : null) ||
     null;
 
-  // Gunakan data dengan timestamp paling baru antara WebSocket dan REST polling 5 detik
   let coinPrice = wsPrice || restPrice;
   if (wsPrice?.timestamp && restPrice?.timestamp) {
     coinPrice =
@@ -246,7 +253,7 @@ export const usePrediction = (timeframe, coin = 'ETH') => {
 
   if (!rawPred) return null;
 
-  const horizonDays = timeframe === '7d' ? 7 : timeframe === '3d' ? 3 : 1;
+  const horizonDays = resolveHorizonDays(timeframe);
   const fallback = computeClientDecision(
     Number(rawPred.current_price_at_prediction || rawPred.last_close || 0),
     Number(rawPred.predicted_price || 0),
@@ -408,4 +415,66 @@ export const usePredictionHistory = (
   }, [timeframe, coinKey, onlyEvaluated, limit]);
 
   return { history, loading };
+};
+
+export const useModelPerformance = (coin = 'ETH') => {
+  const coinKey = (coin || 'ETH').toUpperCase();
+  const [data, setData] = useState(null);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    let active = true;
+    setLoading(true);
+    const fetchPerf = async () => {
+      try {
+        const res = await fetch(`${API_URL}/api/models/performance?coin=${coinKey}`);
+        if (!res.ok) throw new Error(`Status ${res.status}`);
+        const json = await res.json();
+        if (active) setData(json);
+      } catch (err) {
+        console.error('Error fetching model performance:', err);
+      } finally {
+        if (active) setLoading(false);
+      }
+    };
+    fetchPerf();
+    const timer = setInterval(fetchPerf, 60000);
+    return () => {
+      active = false;
+      clearInterval(timer);
+    };
+  }, [coinKey]);
+
+  return { performance: data, loading };
+};
+
+export const useDriftMonitoring = (coin = 'ETH') => {
+  const coinKey = (coin || 'ETH').toUpperCase();
+  const [drift, setDrift] = useState(null);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    let active = true;
+    setLoading(true);
+    const fetchDrift = async () => {
+      try {
+        const res = await fetch(`${API_URL}/api/monitoring/drift?coin=${coinKey}`);
+        if (!res.ok) throw new Error(`Status ${res.status}`);
+        const json = await res.json();
+        if (active) setDrift(json);
+      } catch (err) {
+        console.error('Error fetching drift monitoring:', err);
+      } finally {
+        if (active) setLoading(false);
+      }
+    };
+    fetchDrift();
+    const timer = setInterval(fetchDrift, 60000);
+    return () => {
+      active = false;
+      clearInterval(timer);
+    };
+  }, [coinKey]);
+
+  return { drift, loading };
 };

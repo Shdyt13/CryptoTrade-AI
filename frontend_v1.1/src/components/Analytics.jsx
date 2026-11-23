@@ -29,6 +29,7 @@ const HORIZON_OPTIONS = [
   { id: '1d', label: '1 Hari (LSTM)' },
   { id: '3d', label: '3 Hari (Hybrid LSTM+XGB)' },
   { id: '7d', label: '7 Hari (Hybrid TCN+XGB)' },
+  { id: '30d', label: '30 Hari (Hybrid TCN+XGB)' },
 ];
 
 const Analytics = ({ coin = 'ETH' }) => {
@@ -120,7 +121,7 @@ const Analytics = ({ coin = 'ETH' }) => {
         tension: 0.3,
       },
       {
-        label: `Harga Prediksi Close (${selectedTimeframe.toUpperCase()})`,
+        label: `Harga Prediksi Out-of-Sample (${selectedTimeframe.toUpperCase()})`,
         data: evaluatedData.map((item) => item.predicted_price),
         borderColor: '#C6A15B',
         backgroundColor: 'rgba(198, 161, 91, 0.1)',
@@ -175,26 +176,27 @@ const Analytics = ({ coin = 'ETH' }) => {
   const tableRows = [...evaluatedData, ...latestPending].reverse().slice(0, 15);
 
   return (
-    <div className="space-y-6">
-      {/* Bagian 1: Grafik Aktual vs Prediksi (Section Deep Navy #111827 + Canvas Midnight Black #0B0D10) */}
-      <div className="bg-[#111827] p-5 rounded-2xl border border-[#393329] shadow-lg">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 pb-4 border-b border-[#393329] mb-4">
-          <div>
-            <h2 className="text-base md:text-lg font-bold text-[#F1EEE7] flex items-center gap-2">
-              <TrendingUp className="text-[#C6A15B]" size={20} />
-              Grafik Harga Aktual vs Prediksi ({coinKey}/IDR)
+    <div className="space-y-5 sm:space-y-6 mb-6 sm:mb-8">
+      {/* Bagian 1: Grafik Aktual vs Prediksi */}
+      <div className="bg-[#111827] p-3.5 sm:p-5 rounded-2xl border border-[#393329] shadow-lg">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pb-4 border-b border-[#393329] mb-4">
+          <div className="min-w-0">
+            <h2 className="text-sm sm:text-base md:text-lg font-bold text-[#F1EEE7] flex items-center gap-2 leading-snug">
+              <TrendingUp className="text-[#C6A15B] shrink-0" size={18} />
+              <span>Grafik Harga Aktual vs Prediksi Out-of-Sample ({coinKey}/IDR)</span>
             </h2>
-            <p className="text-xs text-[#9299A5] mt-0.5">
-              Menampilkan perbandingan harga Close aktual (s/d {labels.length > 0 ? labels[labels.length - 1] : 'Kemarin'}) terhadap hasil prediksi model.
+            <p className="text-[11px] sm:text-xs text-[#9299A5] mt-0.5">
+              Perbandingan harga Close aktual (s/d {labels.length > 0 ? labels[labels.length - 1] : 'Kemarin'}) terhadap hasil walk-forward model.
             </p>
           </div>
 
-          <div className="flex bg-[#0B0D10] p-1 rounded-xl border border-[#393329] self-start md:self-auto gap-1">
+          <div className="flex overflow-x-auto no-scrollbar max-w-full w-full lg:w-auto bg-[#0B0D10] p-1 rounded-xl border border-[#393329] gap-1 shrink-0">
             {HORIZON_OPTIONS.map((h) => (
               <button
                 key={h.id}
+                type="button"
                 onClick={() => setSelectedTimeframe(h.id)}
-                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
+                className={`px-3 py-1.5 rounded-lg text-[11px] sm:text-xs font-bold transition-all whitespace-nowrap shrink-0 ${
                   selectedTimeframe === h.id
                     ? 'bg-[#C6A15B] text-[#0B0D10] shadow-sm'
                     : 'text-[#9299A5] hover:text-[#F1EEE7] hover:bg-[#192231]'
@@ -207,18 +209,18 @@ const Analytics = ({ coin = 'ETH' }) => {
         </div>
 
         {loadingAll ? (
-          <div className="h-72 flex items-center justify-center text-[#9299A5] animate-pulse">
+          <div className="h-60 sm:h-72 flex items-center justify-center text-[#9299A5] text-xs animate-pulse">
             Memuat grafik aktual vs prediksi...
           </div>
         ) : evaluatedData.length === 0 ? (
-          <div className="h-56 flex flex-col items-center justify-center text-[#9299A5] bg-[#0B0D10] rounded-xl border border-[#393329] p-6 text-center">
+          <div className="h-48 sm:h-56 flex flex-col items-center justify-center text-[#9299A5] bg-[#0B0D10] rounded-xl border border-[#393329] p-5 text-center">
             <AlertTriangle size={24} className="text-[#C6A15B] mb-2" />
             <p className="text-xs text-[#F1EEE7]">
               Belum ada data prediksi pada horizon {selectedTimeframe.toUpperCase()} yang memiliki nilai aktual.
             </p>
           </div>
         ) : (
-          <div className="h-72 bg-[#0B0D10] p-4 rounded-xl border border-[#393329]">
+          <div className="h-60 sm:h-72 lg:h-80 bg-[#0B0D10] p-2.5 sm:p-4 rounded-xl border border-[#393329]">
             <Line data={actualVsPredChartData} options={actualVsPredOptions} />
           </div>
         )}
@@ -226,17 +228,124 @@ const Analytics = ({ coin = 'ETH' }) => {
 
       {/* Bagian 2: Tabel Selisih Kesalahan Prediksi Berdasarkan Data Aktual */}
       <div className="bg-[#192231] rounded-2xl border border-[#393329] overflow-hidden shadow-lg">
-        <div className="p-5 border-b border-[#393329] bg-[#111827]">
-          <h3 className="font-bold text-[#F1EEE7] text-base flex items-center gap-2">
-            <Table2 size={18} className="text-[#C6A15B]" />
-            Tabel Selisih Kesalahan Prediksi Berdasarkan Data Aktual ({coinKey}/IDR — {selectedTimeframe.toUpperCase()})
+        <div className="p-3.5 sm:p-5 border-b border-[#393329] bg-[#111827]">
+          <h3 className="font-bold text-[#F1EEE7] text-sm sm:text-base flex items-center gap-2 leading-snug">
+            <Table2 size={17} className="text-[#C6A15B] shrink-0" />
+            <span>
+              Selisih Kesalahan Prediksi vs Aktual ({coinKey}/IDR — {selectedTimeframe.toUpperCase()})
+            </span>
           </h3>
-          <p className="text-xs text-[#9299A5] mt-0.5">
-            Daftar perbandingan harga Prediksi Close dan Aktual Close beserta besar selisih kesalahannya.
+          <p className="text-[11px] sm:text-xs text-[#9299A5] mt-0.5">
+            Perbandingan harga Prediksi Close dan Aktual Close beserta selisih kesalahan dan cakupan interval 80%.
           </p>
         </div>
 
-        <div className="overflow-x-auto bg-[#0B0D10]">
+        {/* MOBILE CARD VIEW (< md) */}
+        <div className="md:hidden divide-y divide-[#393329]/70 bg-[#0B0D10]">
+          {tableRows.length === 0 ? (
+            <div className="p-5 text-center text-xs text-[#9299A5]">
+              Belum ada riwayat prediksi untuk {coinKey} ({selectedTimeframe}).
+            </div>
+          ) : (
+            tableRows.map((item, index) => {
+              const targetKey = toWibDateKey(item.target_time || item.created_at);
+              const isDayClosed = targetKey < todayWibKey;
+              const predPrice =
+                typeof item.predicted_price === 'number'
+                  ? Math.round(item.predicted_price).toLocaleString('id-ID')
+                  : '-';
+              const hasActual =
+                isDayClosed &&
+                Boolean(item.evaluated) &&
+                typeof item.actual_price === 'number' &&
+                !isNaN(item.actual_price);
+              const actualPrice = hasActual
+                ? Math.round(item.actual_price).toLocaleString('id-ID')
+                : null;
+              const absDiff = hasActual
+                ? Math.abs(Number(item.predicted_price) - Number(item.actual_price))
+                : null;
+              const pctDiff =
+                hasActual && Number(item.actual_price) !== 0
+                  ? (absDiff / Number(item.actual_price)) * 100
+                  : null;
+              const insideInterval =
+                hasActual && item.lower_bound != null && item.upper_bound != null
+                  ? Number(item.actual_price) >= Number(item.lower_bound) &&
+                    Number(item.actual_price) <= Number(item.upper_bound)
+                  : null;
+              const dec = (item.decision || 'HOLD').toUpperCase();
+
+              return (
+                <div key={item.id || index} className="p-3.5 space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-bold text-[#F1EEE7]">
+                      {formatWibDateLabel(item.target_time || item.created_at)}
+                    </span>
+                    <div className="flex items-center gap-1.5">
+                      <span
+                        className={`px-2 py-0.5 rounded text-[10px] font-bold border ${
+                          dec === 'BUY'
+                            ? 'bg-[#0F6B50] text-[#F1EEE7] border-[#159A74]'
+                            : dec === 'SELL'
+                            ? 'bg-rose-950/70 text-rose-300 border-rose-700/70'
+                            : 'bg-[#C6A15B]/20 text-[#C6A15B] border-[#C6A15B]'
+                        }`}
+                      >
+                        {dec}
+                      </span>
+                      {!hasActual ? (
+                        <span className="inline-flex items-center gap-1 text-[#C6A15B] text-[10.5px]">
+                          <AlertTriangle size={12} /> Menunggu
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 text-[#22c55e] text-[10.5px]">
+                          <CheckCircle size={12} /> Selesai
+                        </span>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2 text-[11px] font-mono bg-[#111827] p-2.5 rounded-xl border border-[#393329]/80">
+                    <div>
+                      <span className="text-[10px] text-[#9299A5] font-sans block">Prediksi Close</span>
+                      <span className="text-[#C6A15B] font-bold">Rp {predPrice}</span>
+                    </div>
+                    <div>
+                      <span className="text-[10px] text-[#9299A5] font-sans block">Aktual Close</span>
+                      <span className={actualPrice ? 'text-[#22c55e] font-bold' : 'text-[#9299A5] font-sans'}>
+                        {actualPrice ? `Rp ${actualPrice}` : 'Belum Close'}
+                      </span>
+                    </div>
+                    <div>
+                      <span className="text-[10px] text-[#9299A5] font-sans block">Selisih Error</span>
+                      <span className="text-[#F1EEE7]">
+                        {absDiff != null
+                          ? `Rp ${Math.round(absDiff).toLocaleString('id-ID')} (${pctDiff.toFixed(2)}%)`
+                          : '-'}
+                      </span>
+                    </div>
+                    <div>
+                      <span className="text-[10px] text-[#9299A5] font-sans block">Dalam Interval 80%</span>
+                      <span
+                        className={
+                          insideInterval === true
+                            ? 'text-[#22c55e] font-sans font-semibold'
+                            : 'text-[#9299A5] font-sans'
+                        }
+                      >
+                        {insideInterval === null ? '-' : insideInterval ? 'Ya' : 'Di Luar'}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              );
+            })
+          )}
+        </div>
+
+        {/* DESKTOP & TABLET TABLE VIEW (md+) */}
+        <div className="hidden md:block overflow-x-auto bg-[#0B0D10]">
           <table className="w-full text-left text-xs md:text-sm text-[#F1EEE7]">
             <thead className="bg-[#111827] text-[#C6A15B] uppercase font-semibold text-xs border-b border-[#393329]">
               <tr>
@@ -245,6 +354,7 @@ const Analytics = ({ coin = 'ETH' }) => {
                 <th className="px-4 py-3">Aktual Close</th>
                 <th className="px-4 py-3">Selisih Kesalahan (Rp)</th>
                 <th className="px-4 py-3">Selisih (%)</th>
+                <th className="px-4 py-3">Dalam Interval</th>
                 <th className="px-4 py-3">Keputusan</th>
                 <th className="px-4 py-3">Status</th>
               </tr>
@@ -252,7 +362,7 @@ const Analytics = ({ coin = 'ETH' }) => {
             <tbody className="divide-y divide-[#393329]/70">
               {tableRows.length === 0 ? (
                 <tr>
-                  <td colSpan="7" className="px-6 py-6 text-center text-[#9299A5]">
+                  <td colSpan="8" className="px-6 py-6 text-center text-[#9299A5]">
                     Belum ada riwayat prediksi untuk {coinKey} ({selectedTimeframe}).
                   </td>
                 </tr>
@@ -280,6 +390,12 @@ const Analytics = ({ coin = 'ETH' }) => {
                   const pctDiff =
                     hasActual && Number(item.actual_price) !== 0
                       ? (absDiff / Number(item.actual_price)) * 100
+                      : null;
+
+                  const insideInterval =
+                    hasActual && item.lower_bound != null && item.upper_bound != null
+                      ? Number(item.actual_price) >= Number(item.lower_bound) &&
+                        Number(item.actual_price) <= Number(item.upper_bound)
                       : null;
 
                   const dec = (item.decision || 'HOLD').toUpperCase();
@@ -315,6 +431,15 @@ const Analytics = ({ coin = 'ETH' }) => {
                           </span>
                         ) : (
                           <span className="text-[#9299A5]">-</span>
+                        )}
+                      </td>
+                      <td className="px-4 py-3 whitespace-nowrap text-xs">
+                        {insideInterval === null ? (
+                          <span className="text-[#9299A5]">-</span>
+                        ) : insideInterval ? (
+                          <span className="text-[#22c55e] font-semibold">Ya</span>
+                        ) : (
+                          <span className="text-[#9299A5]">Di Luar</span>
                         )}
                       </td>
                       <td className="px-4 py-3 whitespace-nowrap">

@@ -1,11 +1,13 @@
 import os
 import sys
+import time
 from datetime import datetime, timedelta, timezone
 import joblib
 import numpy as np
 import pandas as pd
 import xgboost as xgb
 from sklearn.preprocessing import MinMaxScaler
+from tensorflow.keras.callbacks import EarlyStopping
 from tensorflow.keras.layers import (
     Add,
     Conv1D,
@@ -15,16 +17,18 @@ from tensorflow.keras.layers import (
     Input,
     LayerNormalization,
 )
+from tensorflow.keras.losses import Huber
 from tensorflow.keras.models import Model
 
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from config import COINS, DEFAULT_COIN, REQUIRED_DAILY_VARIABLES
+from config import COINS, DEFAULT_COIN, MODEL_VERSION, RANDOM_SEED, REQUIRED_DAILY_VARIABLES
 from database import (
     clear_evaluated_predictions,
     clear_pending_predictions,
     evaluated_count,
     insert_prediction,
     latest_evaluated_target_date_wib,
+    log_model_training,
     upsert_accuracy,
 )
 from decision.signal_engine import generate_decision
@@ -34,40 +38,33 @@ from evaluation.metrics import (
     calculate_mape,
     calculate_rmse,
 )
+from evaluation.walk_forward import (
+    compute_conformal_interval,
+    evaluate_benchmarks_walk_forward,
+    generate_walk_forward_folds,
+    resolve_lookback,
+    select_and_record_best_model,
+    set_global_seeds,
+    summarize_predictions,
+)
+from features.feature_pipeline import build_causal_features, summarize_market_regime
 from ingestion.fetcher import WIB_TZ, fetch_daily_ohlcv_validated
 
-LOOKBACK = 14      # 14 hari ke belakang (data daily OHLCV yang sudah close)
-HORIZON = 7        # 7 hari ke depan (prediksi Close 7 hari mendatang)
-EPOCHS = 22
+HORIZON = 7
+EPOCHS_WF = 14
+EPOCHS_FINAL = 20
 BATCH_SIZE = 16
-MODEL_NAME = "Hybrid TCN + XGBoost (Residual Stacking OHLCV)"
-
-META_FEATURE_COLS = [
-    "open",
-    "high",
-    "low",
-    "close",
-    "volume",
-    "RSI",
-    "EMA_7",
-    "EMA_21",
-    "MACD",
-    "Volatility",
-    "Daily_Range",
-]
+MODEL_NAME = "Hybrid TCN + XGBoost (OOF Residual Stacking)"
 
 
 def build_tcn_base_model(lookback: int, n_features: int) -> Model:
     """
-    Membangun arsitektur Temporal Convolutional Network (TCN) dengan
-    Causal Dilated 1D Convolutions (dilation_rate = 1, 2, 4) dan Residual Skip Connections.
+    Temporal Convolutional Network (TCN) dengan Causal Dilated 1D Convolutions
+    (dilation_rate = 1, 2, 4) dan Residual Skip Connections + LayerNormalization.
     """
     inputs = Input(shape=(lookback, n_features))
-
-    # Proyeksi awal ke dimensi filter TCN (48 channel)
     x = Conv1D(filters=48, kernel_size=1, padding="same")(inputs)
 
-    # Residual Dilated TCN Blocks (dilation 1, 2, 4)
     for dilation in (1, 2, 4):
         res = x
         conv1 = Conv1D(
@@ -93,54 +90,28 @@ def build_tcn_base_model(lookback: int, n_features: int) -> Model:
     dense = Dense(24, activation="relu")(pooled)
     outputs = Dense(1)(dense)
 
-    model = Model(inputs=inputs, outputs=outputs, name="TCN_Base_Learner_7d")
-    model.compile(optimizer="adam", loss="mean_squared_error")
+    model = Model(inputs=inputs, outputs=outputs, name="TCN_Base_Learner")
+    model.compile(optimizer="adam", loss=Huber())
     return model
 
 
-def add_daily_indicators(df: pd.DataFrame) -> pd.DataFrame:
-    """Feature Engineering dari data daily (open, high, low, close, volume) untuk Meta-Learner XGBoost."""
-    df = df.copy()
-
-    delta = df["close"].diff()
-    gain = (delta.where(delta > 0, 0.0)).rolling(window=14).mean()
-    loss = (-delta.where(delta < 0, 0.0)).rolling(window=14).mean()
-    rs = gain / loss.replace(0, np.nan)
-    df["RSI"] = (100.0 - (100.0 / (1.0 + rs))).fillna(50.0)
-
-    df["EMA_7"] = df["close"].ewm(span=7, adjust=False).mean()
-    df["EMA_21"] = df["close"].ewm(span=21, adjust=False).mean()
-
-    ema_12 = df["close"].ewm(span=12, adjust=False).mean()
-    ema_26 = df["close"].ewm(span=26, adjust=False).mean()
-    df["MACD"] = ema_12 - ema_26
-
-    df["Volatility"] = df["close"].rolling(window=10).std().bfill().fillna(0.0)
-    df["Daily_Range"] = (df["high"] - df["low"]) / df["close"].replace(0, 1.0)
-
-    df.dropna(inplace=True)
-    df.reset_index(drop=True, inplace=True)
-    return df
-
-
-def build_hybrid_tcn_sequences(
-    df: pd.DataFrame,
+def _build_sequences(
+    feat_df: pd.DataFrame,
+    feature_cols: list[str],
     scaled_ohlcv: np.ndarray,
     scaled_target: np.ndarray,
-    lookback: int = LOOKBACK,
-    horizon: int = HORIZON,
+    lookback: int,
+    horizon: int,
 ):
     x_seq, y_target, tab_features, base_indices = [], [], [], []
-    feature_matrix = df[META_FEATURE_COLS].values
-
-    for i in range(len(df) - lookback - horizon + 1):
+    tab_matrix = feat_df[feature_cols].values
+    for i in range(len(feat_df) - lookback - horizon + 1):
         end_idx = i + lookback - 1
         target_idx = end_idx + horizon
         x_seq.append(scaled_ohlcv[i : i + lookback, :])
         y_target.append(scaled_target[target_idx, 0])
-        tab_features.append(feature_matrix[end_idx])
+        tab_features.append(tab_matrix[end_idx])
         base_indices.append(end_idx)
-
     return (
         np.array(x_seq),
         np.array(y_target),
@@ -149,81 +120,57 @@ def build_hybrid_tcn_sequences(
     )
 
 
-def seed_validation_history(
+def _seed_oof_evaluation_history(
     coin: str,
+    timeframe: str,
+    horizon: int,
     df: pd.DataFrame,
-    target_scaler: MinMaxScaler,
-    tcn_model: Model,
-    xgb_meta: xgb.XGBRegressor,
-    x_seq_all: np.ndarray,
-    y_all: np.ndarray,
-    tab_all: np.ndarray,
-    base_indices: list[int],
-    max_points: int = 14,
+    oof_records: list[dict],
+    oof_residuals: np.ndarray,
+    model_name: str,
 ):
-    """
-    Mengevaluasi hasil prediksi model Hybrid TCN + XGBoost (7d) secara out-of-sample
-    HANYA pada candle harian yang SUDAH TUTUP (is_closed = True, yaitu s/d kemarin).
-    """
     last_closed_wib = str(df["wib_date"].iloc[-1]) if "wib_date" in df.columns else None
     if (
-        evaluated_count("7d", coin) >= 10
+        evaluated_count(timeframe, coin) >= 6
         and last_closed_wib
-        and latest_evaluated_target_date_wib("7d", coin) == last_closed_wib
+        and latest_evaluated_target_date_wib(timeframe, coin) == last_closed_wib
     ):
         return
-
-    n_samples = min(max_points, len(x_seq_all))
-    if n_samples <= 0:
+    if not oof_records:
         return
 
-    clear_evaluated_predictions("7d", coin)
-
-    val_start = max(0, len(x_seq_all) - n_samples)
-    indices = np.arange(val_start, len(x_seq_all), dtype=int)
-
-    x_val_seq = x_seq_all[indices]
-    tab_val = tab_all[indices]
-
-    tcn_preds_scaled = tcn_model.predict(x_val_seq, verbose=0).flatten()
-    tcn_preds_price = target_scaler.inverse_transform(tcn_preds_scaled.reshape(-1, 1)).flatten()
-
-    meta_X_val = np.column_stack([tab_val, tcn_preds_price])
-    residual_corrections = xgb_meta.predict(meta_X_val)
-
-    hybrid_preds_price = tcn_preds_price + residual_corrections
-    actuals_price = target_scaler.inverse_transform(y_all[indices].reshape(-1, 1)).flatten()
-
+    clear_evaluated_predictions(timeframe, coin)
+    recent_records = oof_records[-14:]
     mapes, maes, sq_errs, dir_hits = [], [], [], 0
 
-    for idx_pos, seq_idx in enumerate(indices):
-        df_base_idx = base_indices[seq_idx]
-        df_target_idx = df_base_idx + HORIZON
-
-        row_base = df.iloc[df_base_idx]
+    for rec in recent_records:
+        base_idx = rec["base_idx"]
+        target_idx = base_idx + horizon
+        row_base = df.iloc[base_idx]
         curr_p = float(row_base["close"])
-        act_p = float(actuals_price[idx_pos])
-        pred_p = float(max(hybrid_preds_price[idx_pos], curr_p * 0.1))
-        low_p = pred_p * 0.95
-        high_p = pred_p * 1.05
+        act_p = float(rec["actual"])
+        pred_p = float(max(rec["pred"], curr_p * 0.1))
+        lo_b, hi_b, _ = compute_conformal_interval(pred_p, oof_residuals, curr_p)
 
         created_ts = pd.to_datetime(row_base["timestamp"]).to_pydatetime()
         if created_ts.tzinfo is None:
             created_ts = created_ts.replace(tzinfo=timezone.utc)
-        target_ts = pd.to_datetime(df["timestamp"].iloc[df_target_idx]).to_pydatetime()
+        target_ts = pd.to_datetime(df["timestamp"].iloc[target_idx]).to_pydatetime()
         if target_ts.tzinfo is None:
             target_ts = target_ts.replace(tzinfo=timezone.utc)
 
         change_pct = ((pred_p - curr_p) / curr_p) * 100.0 if curr_p else 0.0
         signal = "BULLISH TREND" if pred_p >= curr_p else "BEARISH TREND"
-        rsi_val = float(row_base["RSI"])
+        rsi_val = float(row_base["rsi_14"]) if "rsi_14" in row_base else None
         dec = generate_decision(
             curr_p,
             pred_p,
             change_pct,
-            horizon_days=7,
+            horizon_days=horizon,
             rsi=rsi_val,
-            daily_df=df.iloc[: df_base_idx + 1],
+            daily_df=df.iloc[: base_idx + 1],
+            lower_bound=lo_b,
+            upper_bound=hi_b,
         )
 
         err_mape = calculate_mape(act_p, pred_p)
@@ -239,13 +186,13 @@ def seed_validation_history(
         insert_prediction(
             {
                 "coin": coin,
-                "timeframe": "7d",
+                "timeframe": timeframe,
                 "predicted_price": pred_p,
                 "current_price_at_prediction": curr_p,
                 "signal": signal,
                 "change_percent": change_pct,
-                "lower_bound": low_p,
-                "upper_bound": high_p,
+                "lower_bound": lo_b,
+                "upper_bound": hi_b,
                 "buy_score": dec["buy_score"],
                 "hold_score": dec["hold_score"],
                 "sell_score": dec["sell_score"],
@@ -260,7 +207,15 @@ def seed_validation_history(
                 "last_volume": float(row_base["volume"]),
                 "created_at": created_ts,
                 "target_time": target_ts,
-                "model": MODEL_NAME,
+                "model": model_name,
+                "model_version": MODEL_VERSION,
+                "last_candle_time": created_ts,
+                "expected_return_pct": dec["expected_return_pct"],
+                "net_expected_return_pct": dec["net_expected_return_pct"],
+                "uncertainty_pct": dec["uncertainty_pct"],
+                "risk_reward_ratio": dec["risk_reward_ratio"],
+                "volatility_regime": dec["volatility_regime"],
+                "score_type": dec["score_type"],
                 "actual_price": act_p,
                 "error_mape": err_mape,
                 "error_mae": err_mae,
@@ -274,7 +229,7 @@ def seed_validation_history(
 
     if mapes:
         upsert_accuracy(
-            "7d",
+            timeframe,
             datetime.now(timezone.utc),
             float(np.mean(mapes)),
             float(np.mean(maes)),
@@ -285,142 +240,260 @@ def seed_validation_history(
         )
 
 
-def train_and_predict(coin: str = DEFAULT_COIN, update_active: bool = True):
+def run_hybrid_tcn_horizon(
+    coin: str = DEFAULT_COIN,
+    horizon: int = HORIZON,
+    timeframe: str = "7d",
+    model_name: str = MODEL_NAME,
+    update_active: bool = True,
+):
+    set_global_seeds()
+    t0 = time.time()
     coin_code = coin.upper()
     print(
-        f"⚡ [{coin_code}] Starting Hybrid TCN + XGBoost Residual Stacking (7-Day / 168h Cycle | Input: Closed Daily open, high, low, close, volume)..."
+        f"⚡ [{coin_code}] Starting {model_name} ({timeframe} | {horizon * 24}h Cycle | Strictly OOF Residual Stacking)..."
     )
 
+    min_req_rows = max(45, horizon + 35)
     raw_df, validation = fetch_daily_ohlcv_validated(
-        coin_code, limit=730, min_rows=LOOKBACK + HORIZON + 20, only_closed=True
+        coin_code, limit=1000, min_rows=min_req_rows, only_closed=True
     )
     if not validation["valid"] or raw_df is None:
-        print(f"⛔ [{coin_code}] Prediksi 7d (Hybrid TCN + XGBoost) dibatalkan: {validation['message']}")
+        print(f"⛔ [{coin_code}] Prediksi {timeframe} dibatalkan: {validation['message']}")
         return
 
-    df = add_daily_indicators(raw_df)
-    if len(df) < LOOKBACK + HORIZON + 10:
-        print(f"⛔ [{coin_code}] Data daily setelah indikator belum mencukupi untuk 7d.")
+    feat_df, feature_cols = build_causal_features(raw_df)
+    lookback = resolve_lookback(len(feat_df), horizon, preferred=20)
+    if len(feat_df) < lookback + horizon + 8:
+        print(f"⛔ [{coin_code}] Data daily setelah fitur kausal belum mencukupi untuk {timeframe}.")
         return
 
-    ohlcv_matrix = df[REQUIRED_DAILY_VARIABLES].values
-    close_target = df[["close"]].values
-
-    feature_scaler = MinMaxScaler(feature_range=(0, 1))
-    target_scaler = MinMaxScaler(feature_range=(0, 1))
-
-    scaled_ohlcv = feature_scaler.fit_transform(ohlcv_matrix)
-    scaled_target = target_scaler.fit_transform(close_target)
-
-    x_seq_all, y_all, tab_all, base_indices = build_hybrid_tcn_sequences(
-        df, scaled_ohlcv, scaled_target, LOOKBACK, HORIZON
-    )
-
+    raw_ohlcv = feat_df[REQUIRED_DAILY_VARIABLES].values
+    raw_closes = feat_df[["close"]].values
     n_features = len(REQUIRED_DAILY_VARIABLES)
-    n_total = len(x_seq_all)
-    val_count = min(14, max(2, n_total // 5))
-    val_split = max(2, n_total - val_count)
-    base_split = max(1, int(val_split * 0.72))
 
-    # --- TAHAP 1: Base-Learner TCN (Temporal Convolutional Network pada Daily OHLCV) ---
-    tcn_model = build_tcn_base_model(LOOKBACK, n_features)
-    tcn_model.fit(
-        x_seq_all[:base_split],
-        y_all[:base_split],
-        epochs=EPOCHS,
-        batch_size=BATCH_SIZE,
-        verbose=0,
+    n_seq_total = len(feat_df) - lookback - horizon + 1
+    folds = generate_walk_forward_folds(
+        n_seq_total, horizon=horizon, min_train_items=max(10, lookback // 2), n_folds=3
     )
 
-    # --- TAHAP 2: Hitung Residual & Latih Meta-Learner XGBoost ---
-    stack_seq = x_seq_all[:val_split]
-    stack_y_scaled = y_all[:val_split]
-    stack_tab = tab_all[:val_split]
+    oof_rows = []
+    early_stop = EarlyStopping(monitor="loss", patience=3, restore_best_weights=True)
 
-    base_preds_scaled = tcn_model.predict(stack_seq, verbose=0).flatten()
-    base_preds_price = target_scaler.inverse_transform(base_preds_scaled.reshape(-1, 1)).flatten()
-    actual_stack_price = target_scaler.inverse_transform(stack_y_scaled.reshape(-1, 1)).flatten()
+    for train_end_seq, val_start_seq, val_end_seq in folds:
+        train_row_cutoff = min(len(feat_df), train_end_seq + lookback + horizon - 1)
+        f_scaler = MinMaxScaler()
+        t_scaler = MinMaxScaler()
+        f_scaler.fit(raw_ohlcv[:train_row_cutoff])
+        t_scaler.fit(raw_closes[:train_row_cutoff])
 
-    residuals = actual_stack_price - base_preds_price
-    meta_X_train = np.column_stack([stack_tab, base_preds_price])
+        scaled_f = f_scaler.transform(raw_ohlcv)
+        scaled_t = t_scaler.transform(raw_closes)
+        x_all, y_all, tab_all, base_idx_all = _build_sequences(
+            feat_df, feature_cols, scaled_f, scaled_t, lookback, horizon
+        )
 
-    xgb_meta = xgb.XGBRegressor(
-        n_estimators=130,
+        x_tr, y_tr = x_all[:train_end_seq], y_all[:train_end_seq]
+        x_va = x_all[val_start_seq:val_end_seq]
+        tab_va = tab_all[val_start_seq:val_end_seq]
+        if len(x_tr) < 5 or len(x_va) == 0:
+            continue
+
+        fold_tcn = build_tcn_base_model(lookback, n_features)
+        fold_tcn.fit(
+            x_tr,
+            y_tr,
+            epochs=EPOCHS_WF,
+            batch_size=BATCH_SIZE,
+            verbose=0,
+            callbacks=[early_stop],
+        )
+        base_preds_s = fold_tcn.predict(x_va, verbose=0).ravel()
+        base_preds_p = t_scaler.inverse_transform(base_preds_s.reshape(-1, 1)).ravel()
+
+        for offset, seq_i in enumerate(range(val_start_seq, val_end_seq)):
+            b_idx = base_idx_all[seq_i]
+            t_idx = b_idx + horizon
+            act_p = float(feat_df["close"].iloc[t_idx])
+            base_p = float(base_preds_p[offset])
+            oof_rows.append(
+                {
+                    "base_idx": b_idx,
+                    "prev": float(feat_df["close"].iloc[b_idx]),
+                    "actual": act_p,
+                    "base_pred": base_p,
+                    "residual": act_p - base_p,
+                    "meta_x": np.append(tab_va[offset], base_p),
+                }
+            )
+
+    hybrid_eval_records = []
+    if len(oof_rows) >= 8:
+        oof_X = np.array([r["meta_x"] for r in oof_rows])
+        oof_res = np.array([r["residual"] for r in oof_rows])
+        meta_split = max(4, int(len(oof_rows) * 0.5))
+        eval_xgb = xgb.XGBRegressor(
+            n_estimators=100,
+            learning_rate=0.05,
+            max_depth=3,
+            subsample=0.85,
+            colsample_bytree=0.85,
+            random_state=RANDOM_SEED,
+        )
+        eval_xgb.fit(oof_X[:meta_split], oof_res[:meta_split])
+        corr_eval = eval_xgb.predict(oof_X[meta_split:])
+        for idx_o, r in enumerate(oof_rows[meta_split:]):
+            hybrid_eval_records.append(
+                {
+                    "base_idx": r["base_idx"],
+                    "prev": r["prev"],
+                    "actual": r["actual"],
+                    "pred": float(max(r["base_pred"] + corr_eval[idx_o], r["prev"] * 0.15)),
+                }
+            )
+    else:
+        for r in oof_rows:
+            hybrid_eval_records.append(
+                {
+                    "base_idx": r["base_idx"],
+                    "prev": r["prev"],
+                    "actual": r["actual"],
+                    "pred": float(max(r["base_pred"], r["prev"] * 0.15)),
+                }
+            )
+
+    final_xgb_meta = xgb.XGBRegressor(
+        n_estimators=120,
         learning_rate=0.05,
         max_depth=4,
         subsample=0.85,
         colsample_bytree=0.85,
-        random_state=42,
+        random_state=RANDOM_SEED,
     )
-    xgb_meta.fit(meta_X_train, residuals)
+    if len(oof_rows) >= 3:
+        oof_X_all = np.array([r["meta_x"] for r in oof_rows])
+        oof_res_all = np.array([r["residual"] for r in oof_rows])
+        final_xgb_meta.fit(oof_X_all, oof_res_all)
+    else:
+        dummy_x = np.column_stack([feat_df[feature_cols].values[-5:], feat_df["close"].values[-5:]])
+        final_xgb_meta.fit(dummy_x, np.zeros(len(dummy_x)))
 
     models_dir = os.path.join(os.path.dirname(os.path.dirname(__file__)), "models")
     os.makedirs(models_dir, exist_ok=True)
-    joblib.dump(xgb_meta, os.path.join(models_dir, f"hybrid_tcn_xgb_meta_{coin_code.lower()}_7d.pkl"))
+    artifact_path = os.path.join(
+        models_dir, f"hybrid_tcn_xgb_meta_{coin_code.lower()}_{timeframe}_v{MODEL_VERSION}.pkl"
+    )
+    joblib.dump(final_xgb_meta, artifact_path)
 
-    seed_validation_history(
+    eval_actuals = np.array([r["actual"] for r in hybrid_eval_records], dtype=float)
+    eval_preds = np.array([r["pred"] for r in hybrid_eval_records], dtype=float)
+    eval_prevs = np.array([r["prev"] for r in hybrid_eval_records], dtype=float)
+    eval_residuals = eval_actuals - eval_preds
+
+    cand_metrics = summarize_predictions(
+        eval_actuals,
+        eval_preds,
+        eval_prevs,
+        oof_residuals=eval_residuals,
+        model_name=model_name,
+        is_baseline=False,
+        folds=len(folds),
+    )
+    benchmarks = evaluate_benchmarks_walk_forward(feat_df, feature_cols, horizon, n_folds=3)
+    selection = select_and_record_best_model(
+        coin_code, timeframe, cand_metrics, benchmarks, artifact_path=artifact_path
+    )
+    log_model_training(
         coin_code,
-        df,
-        target_scaler,
-        tcn_model,
-        xgb_meta,
-        x_seq_all,
-        y_all,
-        tab_all,
-        base_indices,
+        timeframe,
+        model_name,
+        MODEL_VERSION,
+        selection["status"],
+        len(feat_df),
+        len(folds),
+        time.time() - t0,
+        notes=f"OOF WF RMSE={cand_metrics['wf_rmse']:,.0f} vs Naive={selection['naive_rmse']:,.0f}",
+    )
+
+    _seed_oof_evaluation_history(
+        coin_code, timeframe, horizon, feat_df, hybrid_eval_records, eval_residuals, model_name
     )
 
     if not update_active:
-        print(f"🔒 [{coin_code}] Siklus aktif 7d (168 jam / 24x7 jam) masih dikunci s/d jadwal reset 00:00 WIB.")
+        print(f"🔒 [{coin_code}] Siklus aktif {timeframe} ({horizon * 24} jam) masih dikunci s/d jadwal reset 00:00 WIB.")
         return
 
-    # --- TAHAP 3: Prediksi Close 7 Hari ke Depan dari Candle Closed Terakhir ---
-    last_window = scaled_ohlcv[-LOOKBACK:].reshape(1, LOOKBACK, n_features)
-    tcn_latest_scaled = tcn_model.predict(last_window, verbose=0)[0][0]
-    tcn_latest_price = float(target_scaler.inverse_transform([[tcn_latest_scaled]])[0][0])
+    final_f_scaler = MinMaxScaler()
+    final_t_scaler = MinMaxScaler()
+    scaled_f_final = final_f_scaler.fit_transform(raw_ohlcv)
+    scaled_t_final = final_t_scaler.fit_transform(raw_closes)
+    x_full, y_full, _, _ = _build_sequences(
+        feat_df, feature_cols, scaled_f_final, scaled_t_final, lookback, horizon
+    )
 
-    latest_tab_features = df[META_FEATURE_COLS].iloc[-1].values
-    meta_latest_input = np.append(latest_tab_features, tcn_latest_price).reshape(1, -1)
-    residual_correction = float(xgb_meta.predict(meta_latest_input)[0])
+    final_tcn = build_tcn_base_model(lookback, n_features)
+    final_tcn.fit(
+        x_full,
+        y_full,
+        epochs=EPOCHS_FINAL,
+        batch_size=BATCH_SIZE,
+        verbose=0,
+        callbacks=[early_stop],
+    )
 
-    latest_row = df.iloc[-1]
+    last_window = scaled_f_final[-lookback:].reshape(1, lookback, n_features)
+    tcn_latest_scaled = final_tcn.predict(last_window, verbose=0)[0][0]
+    tcn_latest_price = float(final_t_scaler.inverse_transform([[tcn_latest_scaled]])[0][0])
+
+    latest_tab = feat_df[feature_cols].iloc[-1].values
+    meta_latest_input = np.append(latest_tab, tcn_latest_price).reshape(1, -1)
+    residual_correction = float(final_xgb_meta.predict(meta_latest_input)[0])
+
+    latest_row = feat_df.iloc[-1]
     last_closed_ts = pd.to_datetime(latest_row["timestamp"]).to_pydatetime()
     if last_closed_ts.tzinfo is None:
         last_closed_ts = last_closed_ts.replace(tzinfo=timezone.utc)
 
     current_close = float(latest_row["close"])
-    predicted_close = float(max(tcn_latest_price + residual_correction, current_close * 0.2))
-    lower_bound = float(predicted_close * 0.95)
-    upper_bound = float(predicted_close * 1.05)
+    raw_pred = tcn_latest_price + residual_correction
+    predicted_close = float(max(current_close * 0.45, min(current_close * 1.65, raw_pred)))
+    lower_bound, upper_bound, _ = compute_conformal_interval(
+        predicted_close, eval_residuals, current_close
+    )
 
     change_pct = ((predicted_close - current_close) / current_close) * 100.0
     signal = "BULLISH TREND" if predicted_close >= current_close else "BEARISH TREND"
-    latest_rsi = float(latest_row["RSI"])
+    regime_info = summarize_market_regime(raw_df)
     decision_info = generate_decision(
-        current_close, predicted_close, change_pct, horizon_days=7, rsi=latest_rsi, daily_df=df
+        current_close,
+        predicted_close,
+        change_pct,
+        horizon_days=horizon,
+        rsi=float(latest_row["rsi_14"]),
+        daily_df=raw_df,
+        lower_bound=lower_bound,
+        upper_bound=upper_bound,
+        volatility_regime=str(regime_info["volatility_regime"]),
     )
 
     now = datetime.now(timezone.utc)
     today_wib = now.astimezone(WIB_TZ).date()
-    target_wib_date = today_wib + timedelta(days=HORIZON)
+    target_wib_date = today_wib + timedelta(days=horizon)
     target_time = WIB_TZ.localize(
         datetime(target_wib_date.year, target_wib_date.month, target_wib_date.day, 0, 0, 0)
     ).astimezone(timezone.utc)
 
     print(
-        f"💵 [{coin_code}] Last Closed Daily Candle ({latest_row.get('wib_date', last_closed_ts.date())}): "
-        f"Close Rp {current_close:,.0f}"
-    )
-    print(
-        f"🔮 [{coin_code}] Hybrid TCN+XGBoost 7d Predicted Close (Target {target_wib_date}): Rp {predicted_close:,.0f} "
-        f"(Base TCN: Rp {tcn_latest_price:,.0f}, Residual XGB: {residual_correction:+,.0f})"
+        f"🔮 [{coin_code}] Hybrid TCN+XGBoost {timeframe} Predicted Close (Target {target_wib_date}): "
+        f"Rp {predicted_close:,.0f} [{lower_bound:,.0f} - {upper_bound:,.0f}] "
+        f"(Base TCN: Rp {tcn_latest_price:,.0f}, OOF XGB: {residual_correction:+,.0f})"
     )
 
-    clear_pending_predictions("7d", coin=coin_code)
+    clear_pending_predictions(timeframe, coin=coin_code)
     insert_prediction(
         {
             "coin": coin_code,
-            "timeframe": "7d",
+            "timeframe": timeframe,
             "predicted_price": predicted_close,
             "lower_bound": lower_bound,
             "upper_bound": upper_bound,
@@ -441,11 +514,29 @@ def train_and_predict(coin: str = DEFAULT_COIN, update_active: bool = True):
             "last_volume": float(latest_row["volume"]),
             "created_at": now,
             "target_time": target_time,
-            "model": MODEL_NAME,
+            "model": model_name,
+            "model_version": MODEL_VERSION,
+            "last_candle_time": last_closed_ts,
+            "expected_return_pct": decision_info["expected_return_pct"],
+            "net_expected_return_pct": decision_info["net_expected_return_pct"],
+            "uncertainty_pct": decision_info["uncertainty_pct"],
+            "risk_reward_ratio": decision_info["risk_reward_ratio"],
+            "volatility_regime": decision_info["volatility_regime"],
+            "score_type": decision_info["score_type"],
         },
         coin=coin_code,
     )
-    print(f"💾 [{coin_code}] Hybrid TCN + XGBoost 7d Prediction saved!")
+    print(f"💾 [{coin_code}] Hybrid TCN + XGBoost {timeframe} Prediction saved!")
+
+
+def train_and_predict(coin: str = DEFAULT_COIN, update_active: bool = True):
+    return run_hybrid_tcn_horizon(
+        coin=coin,
+        horizon=7,
+        timeframe="7d",
+        model_name=MODEL_NAME,
+        update_active=update_active,
+    )
 
 
 def train_and_predict_all():

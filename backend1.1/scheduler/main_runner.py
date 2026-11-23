@@ -30,7 +30,7 @@ def run_safely(job_func, job_name: str):
 
 def job_update_live_ticker():
     """
-    Hanya memperbarui harga ticker pasar spot (PriceTicker) setiap 60 detik
+    Memperbarui harga ticker pasar spot (PriceTicker) setiap 10 detik
     TANPA mengubah prediksi maupun strategi Auto Buy / Auto Sell yang sedang aktif.
     """
     for coin_code in COINS.keys():
@@ -43,15 +43,15 @@ def job_midnight_wib_check():
     """
     Memeriksa apakah waktu sudah melewati pergantian hari pukul 00:00 WIB (Asia/Jakarta).
     Tepat saat masuk pukul 00:00 WIB:
-    - Prediksi 1 Hari (1d — siklus 24 jam) direset & diprediksi ulang.
-    - Prediksi 3 Hari (3d — siklus 72 jam / 24x3 jam) dicek: jika sudah mencapai batas 3 hari, diprediksi ulang.
-    - Prediksi 7 Hari (7d — siklus 168 jam / 24x7 jam) dicek: jika sudah mencapai batas 7 hari, diprediksi ulang.
+    - Evaluasi prediksi yang horizonnya selesai & deteksi Drift.
+    - Reset & prediksi ulang untuk horizon yang siklusnya sudah mencapai tanggal target
+      (1d = 24 jam, 3d = 72 jam, 7d = 168 jam, 30d = 720 jam).
     """
     global _last_checked_wib_date
     today_wib = datetime.now(WIB_TZ).date()
     if _last_checked_wib_date != today_wib:
         print(
-            f"\n🕛 [00:00 WIB Rollover -> {today_wib}] Menjalankan evaluasi & pembaruan siklus prediksi harian..."
+            f"\n🕛 [00:00 WIB Rollover -> {today_wib}] Menjalankan evaluasi, drift check & pembaruan siklus prediksi..."
         )
         run_safely(
             lambda: ensure_initial_data(is_startup=False),
@@ -65,24 +65,20 @@ def run_scheduler():
     init_db()
     today_wib = datetime.now(WIB_TZ).date()
     print(
-        "🚀 CryptoTrade AI Scheduler STARTED\n"
-        "   • Siklus 1 Hari (1d - LSTM): Setiap 24 Jam (Reset pukul 00:00 WIB)\n"
-        "   • Siklus 3 Hari (3d - Hybrid LSTM+XGB): Setiap 72 Jam / 24x3 Jam (Reset pukul 00:00 WIB)\n"
-        "   • Siklus 7 Hari (7d - Hybrid TCN+XGB): Setiap 168 Jam / 24x7 Jam (Reset pukul 00:00 WIB)\n"
+        "🚀 CryptoTrade AI Scheduler STARTED (PRD v1.0 Production Pipeline)\n"
+        "   • Siklus 1 Hari (1d - Multivariate LSTM): Setiap 24 Jam (Reset pukul 00:00 WIB)\n"
+        "   • Siklus 3 Hari (3d - Hybrid LSTM+XGBoost OOF): Setiap 72 Jam / 24x3 Jam (Reset pukul 00:00 WIB)\n"
+        "   • Siklus 7 Hari (7d - Hybrid TCN+XGBoost OOF): Setiap 168 Jam / 24x7 Jam (Reset pukul 00:00 WIB)\n"
+        "   • Siklus 30 Hari (30d - Hybrid TCN+XGBoost OOF): Setiap 720 Jam / 24x30 Jam (Reset pukul 00:00 WIB)\n"
     )
 
-    # Saat backend/worker baru dihidupkan, langsung jalankan pemeriksaan & prediksi awal,
-    # lalu kunci hasil prediksi hingga pukul 00:00 WIB siklus berikutnya.
     run_safely(
         lambda: ensure_initial_data(is_startup=True),
         f"Backend Startup Prediction & Cycle Sync ({today_wib})",
     )
     _last_checked_wib_date = today_wib
 
-    # Jadwal rutin:
-    # 1. Harga spot live (hanya ticker, bukan prediksi) setiap 10 detik
     schedule.every(10).seconds.do(job_update_live_ticker)
-    # 2. Pengecekan pergantian hari pukul 00:00 WIB setiap 30 detik
     schedule.every(30).seconds.do(job_midnight_wib_check)
 
     try:

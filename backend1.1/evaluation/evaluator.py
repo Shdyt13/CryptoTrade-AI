@@ -9,6 +9,7 @@ from config import COINS, TIMEFRAMES
 from database import (
     evaluation_metrics_summary,
     get_daily_candles,
+    insert_prediction_outcome,
     mark_prediction_evaluated,
     pending_predictions,
     upsert_accuracy,
@@ -27,15 +28,12 @@ def get_closed_daily_close(target_date_wib, coin: str = "ETH") -> float | None:
     """
     Mencari harga Close harian yang SUDAH LENGKAP / CLOSED (hari sudah berakhir)
     untuk tanggal target_date_wib dari tabel daily_candles.
-    Jika tanggal tersebut adalah hari ini atau masa depan (belum tutup hari),
-    maka belum ada harga Close aktual yang valid (return None).
     """
     today_wib = datetime.now(WIB_TZ).date()
     if target_date_wib >= today_wib:
-        # Hari target belum selesai (candle harian belum close)
         return None
 
-    candles = get_daily_candles(coin.upper(), limit=90)
+    candles = get_daily_candles(coin.upper(), limit=120)
     for c in candles:
         ts = c.get("timestamp")
         if ts is None:
@@ -45,7 +43,7 @@ def get_closed_daily_close(target_date_wib, coin: str = "ETH") -> float | None:
         if ts.tzinfo is None:
             ts = pytz.utc.localize(ts)
         c_date_wib = ts.astimezone(WIB_TZ).date()
-        if c_date_wib == target_date_wib and c_date_wib < today_wib:
+        if c_date_wib == target_date_wib and c_date_wib < today_wib and c.get("is_closed", True):
             return float(c["close"])
     return None
 
@@ -76,7 +74,6 @@ def evaluate_predictions(
 
         target_date_wib = target_time.astimezone(WIB_TZ).date()
 
-        # ATURAN KETAT: Jika tanggal target >= hari ini (WIB), candle harian belum tutup (Close belum final)!
         if target_date_wib >= today_wib:
             continue
 
@@ -89,13 +86,16 @@ def evaluate_predictions(
 
         predicted_price = float(prediction["predicted_price"])
         previous_price = float(prediction["current_price_at_prediction"])
+        lo_b = prediction.get("lower_bound")
+        hi_b = prediction.get("upper_bound")
+        inside_interval = True
+        if lo_b is not None and hi_b is not None:
+            inside_interval = float(lo_b) <= actual_close <= float(hi_b)
 
         mape = calculate_mape(actual_close, predicted_price)
         mae = calculate_mae(actual_close, predicted_price)
         rmse = calculate_rmse(actual_close, predicted_price)
-        is_correct = calculate_direction_accuracy(
-            previous_price, actual_close, predicted_price
-        )
+        is_correct = bool(calculate_direction_accuracy(previous_price, actual_close, predicted_price))
 
         mark_prediction_evaluated(
             prediction["id"],
@@ -103,13 +103,25 @@ def evaluate_predictions(
             mape,
             mae,
             rmse,
-            bool(is_correct),
+            is_correct,
             now_utc,
+        )
+        insert_prediction_outcome(
+            prediction_id=prediction["id"],
+            coin=coin_code,
+            timeframe=timeframe,
+            target_time=target_time,
+            actual_price=actual_close,
+            absolute_error=mae,
+            percentage_error=mape,
+            direction_correct=is_correct,
+            inside_interval=inside_interval,
+            evaluated_at=now_utc,
         )
         print(
             f"   ✅ [{coin_code} - {timeframe}] Graded ({target_date_wib}): "
             f"Pred Close Rp {predicted_price:,.0f} vs Actual Close Rp {actual_close:,.0f} | "
-            f"MAPE: {mape:.2f}% | MAE: Rp {mae:,.0f} | RMSE: Rp {rmse:,.0f}"
+            f"MAPE: {mape:.2f}% | Inside Interval: {inside_interval}"
         )
         evaluated_count += 1
 
@@ -125,11 +137,6 @@ def evaluate_predictions(
             summary["samples"],
             coin=coin_code,
         )
-        if evaluated_count > 0:
-            print(
-                f"📊 [{coin_code} - {timeframe}] Summary: MAPE {summary['mape']:.2f}% | "
-                f"MAE Rp {summary['mae']:,.0f} | RMSE Rp {summary['rmse']:,.0f}"
-            )
 
 
 def evaluate_all():

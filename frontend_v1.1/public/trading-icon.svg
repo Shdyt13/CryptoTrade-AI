@@ -1,33 +1,85 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none">
   <defs>
-    <linearGradient id="bgGrad" x1="0" y1="0" x2="64" y2="64" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#0B0D10" />
-      <stop offset="100%" stop-color="#192231" />
+    <!-- Luxury Dark Background for Favicon -->
+    <radialGradient id="favBg" cx="50%" cy="35%" r="75%">
+      <stop offset="0%" stop-color="#192231" />
+      <stop offset="100%" stop-color="#0B0D10" />
+    </radialGradient>
+
+    <!-- Platinum / Silver Gradient for 'C' Arc -->
+    <linearGradient id="platGrad" x1="16" y1="18" x2="72" y2="108" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" />
+      <stop offset="45%" stop-color="#D8DCE3" />
+      <stop offset="80%" stop-color="#9299A5" />
+      <stop offset="100%" stop-color="#68707E" />
     </linearGradient>
-    <linearGradient id="bullGrad" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#159A74" />
-      <stop offset="100%" stop-color="#0F6B50" />
+
+    <!-- Rich Metallic Gold Gradient for Candlesticks, 'A' Monogram & Arrow -->
+    <linearGradient id="goldRich" x1="20" y1="18" x2="112" y2="112" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#F7E3A8" />
+      <stop offset="35%" stop-color="#DFBC74" />
+      <stop offset="70%" stop-color="#C6A15B" />
+      <stop offset="100%" stop-color="#8F6B29" />
     </linearGradient>
-    <linearGradient id="goldGrad" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#DFC082" />
+
+    <!-- Bright Gold Highlight for Swoop Arrow -->
+    <linearGradient id="arrowGold" x1="14" y1="100" x2="106" y2="20" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#9E7732" />
+      <stop offset="45%" stop-color="#DFBC74" />
+      <stop offset="85%" stop-color="#F9E7B2" />
       <stop offset="100%" stop-color="#C6A15B" />
     </linearGradient>
-    <linearGradient id="lineGrad" x1="8" y1="48" x2="56" y2="12" gradientUnits="userSpaceOnUse">
+
+    <!-- Deep Gold Shadow for 3D Bevel on 'A' -->
+    <linearGradient id="goldDark" x1="64" y1="68" x2="112" y2="112" gradientUnits="userSpaceOnUse">
       <stop offset="0%" stop-color="#C6A15B" />
-      <stop offset="100%" stop-color="#159A74" />
+      <stop offset="100%" stop-color="#75551E" />
     </linearGradient>
   </defs>
-  <rect width="64" height="64" rx="16" fill="url(#bgGrad)" stroke="#C6A15B" stroke-width="2" />
-  <!-- Candlestick 1 (Emerald) -->
-  <line x1="16" y1="26" x2="16" y2="52" stroke="#0F6B50" stroke-width="2.5" stroke-linecap="round" />
-  <rect x="12" y="32" width="8" height="14" rx="2" fill="url(#bullGrad)" />
-  <!-- Candlestick 2 (Antique Gold) -->
-  <line x1="31" y1="22" x2="31" y2="48" stroke="#C6A15B" stroke-width="2.5" stroke-linecap="round" />
-  <rect x="27" y="27" width="8" height="13" rx="2" fill="url(#goldGrad)" />
-  <!-- Candlestick 3 (Emerald Breakout) -->
-  <line x1="46" y1="12" x2="46" y2="42" stroke="#159A74" stroke-width="2.5" stroke-linecap="round" />
-  <rect x="42" y="17" width="8" height="18" rx="2" fill="url(#bullGrad)" />
-  <!-- Trend Arrow -->
-  <path d="M10 47 L25 36 L36 40 L54 14" stroke="url(#lineGrad)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
-  <path d="M46 14 H54 V22" stroke="#C6A15B" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
+
+  <!-- Rounded Squircle Base -->
+  <rect x="4" y="4" width="120" height="120" rx="28" fill="url(#favBg)" stroke="#C6A15B" stroke-width="3" stroke-opacity="0.75" />
+
+  <!-- Metallic Silver 'C' Outer Arc -->
+  <path
+    d="M84 30 H48 C29 30 16 44 16 64 C16 77 22 88 32 94 L46 82 C38 78 33 71 33 62 C33 50 41 43 53 43 H73 L84 30 Z"
+    fill="url(#platGrad)"
+  />
+  <!-- Lower Silver Wing Accent -->
+  <path
+    d="M36 106 H54 L66 84 L42 98 C39 100 37 103 36 106 Z"
+    fill="url(#platGrad)"
+    opacity="0.85"
+  />
+
+  <!-- 4 Ascending Golden Candlesticks inside the 'C' -->
+  <!-- Candle 1 -->
+  <line x1="36" y1="68" x2="36" y2="85" stroke="url(#goldRich)" stroke-width="2.5" stroke-linecap="round" />
+  <rect x="32.5" y="72" width="7" height="9" rx="1.5" fill="url(#goldRich)" />
+  <!-- Candle 2 -->
+  <line x1="47" y1="58" x2="47" y2="79" stroke="url(#goldRich)" stroke-width="2.5" stroke-linecap="round" />
+  <rect x="43.5" y="62" width="7" height="12" rx="1.5" fill="url(#goldRich)" />
+  <!-- Candle 3 -->
+  <line x1="58" y1="49" x2="58" y2="71" stroke="url(#goldRich)" stroke-width="2.5" stroke-linecap="round" />
+  <rect x="54.5" y="53" width="7" height="13" rx="1.5" fill="url(#goldRich)" />
+  <!-- Candle 4 -->
+  <line x1="69" y1="41" x2="69" y2="63" stroke="url(#goldRich)" stroke-width="2.5" stroke-linecap="round" />
+  <rect x="65.5" y="45" width="7" height="13" rx="1.5" fill="url(#goldRich)" />
+
+  <!-- Dynamic Sweeping Golden Arrow -->
+  <path
+    d="M14 101 C38 98 64 81 94 37 L86 33 L107 21 L104 45 L97 41 C68 85 41 101 14 101 Z"
+    fill="url(#arrowGold)"
+  />
+
+  <!-- Geometric Golden 'A' Delta Monogram (Bottom Right) -->
+  <path
+    d="M89 58 L60 106 H75 L90 81 L99 95 H85 L79 106 H115 L89 58 Z"
+    fill="url(#goldRich)"
+  />
+  <path
+    d="M90 81 L99 95 H85 L79 106 H115 L89 58 L90 81 Z"
+    fill="url(#goldDark)"
+    opacity="0.35"
+  />
 </svg>

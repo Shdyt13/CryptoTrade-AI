@@ -3,111 +3,26 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-REQUIRED_VARIABLES = ["open", "high", "low", "close", "volume"]
+from config import MIN_EXPECTED_RETURN_PCT, SLIPPAGE_PCT, TRANSACTION_FEE_PCT
+from data_validation.validator import REQUIRED_VARIABLES, validate_ohlcv_integrity
 
 
 def validate_daily_ohlcv(df: pd.DataFrame | None, min_rows: int = 15) -> dict[str, Any]:
     """
-    Memvalidasi bahwa data harian (daily) memiliki kelima variabel wajib:
-    open, high, low, close, volume.
-    Jika ada variabel yang belum tersedia atau bernilai kosong/NaN pada baris terbaru,
-    prediksi TIDAK dapat dilakukan.
+    Memvalidasi data harian (OHLCV) menggunakan Point-in-Time integrity validator.
+    Menghapus objek DataFrame 'clean_df' agar aman diserialisasi ke JSON API.
     """
-    if df is None or not isinstance(df, pd.DataFrame) or df.empty:
-        msg = "Data harian (daily) belum tersedia. Prediksi belum dapat dilakukan."
-        return {
-            "valid": False,
-            "variables_complete": False,
-            "required_variables": REQUIRED_VARIABLES,
-            "missing_variables": REQUIRED_VARIABLES,
-            "available_rows": 0,
-            "row_count": 0,
-            "min_rows": min_rows,
-            "message": msg,
-            "reason": msg,
-        }
+    res = validate_ohlcv_integrity(df, min_rows=min_rows, require_closed=True)
+    res.pop("clean_df", None)
+    return res
 
-    missing = [col for col in REQUIRED_VARIABLES if col not in df.columns]
-    if missing:
-        msg = f"Variabel wajib belum lengkap ({', '.join(missing)}). Prediksi belum dapat dilakukan."
-        return {
-            "valid": False,
-            "variables_complete": False,
-            "required_variables": REQUIRED_VARIABLES,
-            "missing_variables": missing,
-            "available_rows": len(df),
-            "row_count": len(df),
-            "min_rows": min_rows,
-            "message": msg,
-            "reason": msg,
-        }
 
-    # Cek apakah ada variabel yang seluruhnya kosong atau baris terakhirnya tidak memiliki nilai valid
-    incomplete_vars = []
-    latest_row = df.iloc[-1]
-    for col in REQUIRED_VARIABLES:
-        val = latest_row[col]
-        if pd.isna(val) or val is None:
-            incomplete_vars.append(col)
-        elif col in ("open", "high", "low", "close") and float(val) <= 0:
-            incomplete_vars.append(col)
-        elif col == "volume" and float(val) < 0:
-            incomplete_vars.append(col)
-
-    if incomplete_vars:
-        msg = (
-            f"Data harian terbaru belum memiliki nilai valid untuk variabel: "
-            f"{', '.join(incomplete_vars)}. Prediksi belum dapat dilakukan."
-        )
-        return {
-            "valid": False,
-            "variables_complete": False,
-            "required_variables": REQUIRED_VARIABLES,
-            "missing_variables": incomplete_vars,
-            "available_rows": len(df),
-            "row_count": len(df),
-            "min_rows": min_rows,
-            "message": msg,
-            "reason": msg,
-        }
-
-    clean_df = df.dropna(subset=REQUIRED_VARIABLES)
-    if len(clean_df) < min_rows:
-        msg = (
-            f"Jumlah data harian lengkap (open, high, low, close, volume) baru {len(clean_df)} hari "
-            f"(minimal {min_rows} hari). Prediksi belum dapat dilakukan."
-        )
-        return {
-            "valid": False,
-            "variables_complete": False,
-            "required_variables": REQUIRED_VARIABLES,
-            "missing_variables": [],
-            "available_rows": len(clean_df),
-            "row_count": len(clean_df),
-            "min_rows": min_rows,
-            "message": msg,
-            "reason": msg,
-        }
-
-    msg = "Seluruh variabel harian (open, high, low, close, volume) lengkap dan valid."
-    return {
-        "valid": True,
-        "variables_complete": True,
-        "required_variables": REQUIRED_VARIABLES,
-        "missing_variables": [],
-        "available_rows": len(clean_df),
-        "row_count": len(clean_df),
-        "min_rows": min_rows,
-        "latest_ohlcv": {
-            "open": float(latest_row["open"]),
-            "high": float(latest_row["high"]),
-            "low": float(latest_row["low"]),
-            "close": float(latest_row["close"]),
-            "volume": float(latest_row["volume"]),
-        },
-        "message": msg,
-        "reason": msg,
-    }
+def _detect_volatility_regime(avg_daily_range_pct: float) -> str:
+    if avg_daily_range_pct >= 0.055:
+        return "HIGH"
+    if avg_daily_range_pct <= 0.020:
+        return "LOW"
+    return "MEDIUM"
 
 
 def generate_decision(
@@ -117,11 +32,18 @@ def generate_decision(
     horizon_days: int = 1,
     rsi: float | None = None,
     daily_df: pd.DataFrame | None = None,
+    lower_bound: float | None = None,
+    upper_bound: float | None = None,
+    volatility_regime: str | None = None,
 ) -> dict[str, Any]:
     """
-    Menghasilkan saran keputusan BUY / HOLD / SELL beserta persentase rentang keputusan
-    (misal: Sell 70%, Hold 20%, Buy 10%), prediksi Close, serta rekomendasi
-    nilai Auto Buy, Auto Sell, dan Stop Loss berdasarkan pergerakan harian OHLCV.
+    Decision Support Engine (PRD Section 10):
+    Menghitung Signal Strength BUY / HOLD / SELL (bukan klaim probabilitas terkalibrasi)
+    dengan mempertimbangkan:
+    1. Expected return vs Transaction Fee (0.30%) + Slippage (0.15%)
+    2. Prediction uncertainty interval (lower_bound .. upper_bound)
+    3. Daily volatility / ATR regime & RSI momentum
+    4. Risk-Reward Ratio & level Auto Buy / Auto Sell / Stop Loss
     """
     if change_pct is None:
         if current_price and current_price > 0:
@@ -129,8 +51,50 @@ def generate_decision(
         else:
             change_pct = 0.0
 
+    expected_return_pct = float(change_pct)
+    total_cost_pct = float(TRANSACTION_FEE_PCT + SLIPPAGE_PCT)  # 0.45%
+
+    # Hitung volatilitas/rentang rata-rata harian (ATR%) secara causal dari data OHLCV
+    avg_daily_range_pct = 0.025
+    if (
+        daily_df is not None
+        and isinstance(daily_df, pd.DataFrame)
+        and all(c in daily_df.columns for c in ("high", "low", "close"))
+        and len(daily_df) >= 5
+    ):
+        recent = daily_df.tail(14)
+        ranges = (recent["high"] - recent["low"]) / recent["close"].replace(0, np.nan)
+        mean_r = float(ranges.mean())
+        if not math.isnan(mean_r) and mean_r > 0:
+            avg_daily_range_pct = max(0.01, min(0.12, mean_r))
+
+    vol_regime = volatility_regime or _detect_volatility_regime(avg_daily_range_pct)
+    horizon_buffer = avg_daily_range_pct * math.sqrt(max(horizon_days, 1)) * 0.55
+
+    if lower_bound is not None and upper_bound is not None and current_price > 0:
+        uncertainty_pct = max(0.5, ((upper_bound - lower_bound) / (2.0 * current_price)) * 100.0)
+    else:
+        uncertainty_pct = max(1.0, horizon_buffer * 100.0)
+
+    # Net expected return setelah memperhitungkan biaya transaksi & slippage
+    net_expected_return_pct = (
+        expected_return_pct - total_cost_pct
+        if expected_return_pct >= 0
+        else expected_return_pct + total_cost_pct
+    )
+
+    # Normalisasi skor sinyal mempertimbangkan biaya transaksi & rasio ketidakpastian
     scale = max(math.sqrt(max(horizon_days, 1)), 1.0)
-    normalized_change = change_pct / scale
+    effective_change = 0.0
+    if abs(expected_return_pct) > total_cost_pct:
+        effective_change = (
+            (expected_return_pct - total_cost_pct)
+            if expected_return_pct > 0
+            else (expected_return_pct + total_cost_pct)
+        )
+
+    uncertainty_dampener = max(0.55, min(1.15, 3.0 / max(uncertainty_pct / scale, 1.5)))
+    normalized_change = (effective_change / scale) * uncertainty_dampener
 
     rsi_bias = 0.0
     if rsi is not None and not math.isnan(rsi):
@@ -141,9 +105,11 @@ def generate_decision(
 
     score = max(-4.0, min(4.0, normalized_change + rsi_bias))
 
-    logit_buy = 0.42 * score
-    logit_sell = -0.42 * score
-    logit_hold = 0.35 - 0.22 * abs(score)
+    logit_buy = 0.45 * score
+    logit_sell = -0.45 * score
+    logit_hold = 0.45 - 0.24 * abs(score)
+    if abs(expected_return_pct) < MIN_EXPECTED_RETURN_PCT:
+        logit_hold += 0.65
 
     max_logit = max(logit_buy, logit_sell, logit_hold)
     exp_buy = math.exp(logit_buy - max_logit)
@@ -151,12 +117,8 @@ def generate_decision(
     exp_hold = math.exp(logit_hold - max_logit)
     total = exp_buy + exp_sell + exp_hold
 
-    raw_buy = (exp_buy / total) * 100.0
-    raw_sell = (exp_sell / total) * 100.0
-    raw_hold = (exp_hold / total) * 100.0
-
-    buy_pct = max(5, round(raw_buy))
-    sell_pct = max(5, round(raw_sell))
+    buy_pct = max(5, round((exp_buy / total) * 100.0))
+    sell_pct = max(5, round((exp_sell / total) * 100.0))
     hold_pct = max(5, 100 - buy_pct - sell_pct)
 
     diff = 100 - (buy_pct + sell_pct + hold_pct)
@@ -171,44 +133,37 @@ def generate_decision(
     scores = {"BUY": buy_pct, "HOLD": hold_pct, "SELL": sell_pct}
     decision = max(scores, key=scores.get)
 
-    # Hitung volatilitas/rentang rata-rata harian (ATR%) dari data OHLCV jika tersedia
-    avg_daily_range_pct = 0.025  # default 2.5%
-    if (
-        daily_df is not None
-        and isinstance(daily_df, pd.DataFrame)
-        and all(c in daily_df.columns for c in ("high", "low", "close"))
-        and len(daily_df) >= 5
-    ):
-        recent = daily_df.tail(14)
-        ranges = (recent["high"] - recent["low"]) / recent["close"].replace(0, np.nan)
-        mean_r = float(ranges.mean())
-        if not math.isnan(mean_r) and mean_r > 0:
-            avg_daily_range_pct = max(0.01, min(0.12, mean_r))
-
-    horizon_buffer = avg_daily_range_pct * math.sqrt(max(horizon_days, 1)) * 0.55
-
-    # Strategi penetapan nilai Auto Buy & Auto Sell berdasarkan prediksi Close
+    # Strategi penetapan nilai Auto Buy, Auto Sell, & Stop Loss
     if predicted_price >= current_price:
-        # Tren naik (Bullish):
-        # Auto Buy dipasang sedikit di bawah harga saat ini (entry on dip / support harian)
         auto_buy_price = current_price * (1.0 - min(avg_daily_range_pct * 0.45, 0.03))
-        # Auto Sell dipasang pada target prediksi Close atau puncak resistance proyeksi
+        if lower_bound is not None and lower_bound < current_price:
+            auto_buy_price = max(auto_buy_price, 0.5 * (auto_buy_price + lower_bound))
         auto_sell_price = max(predicted_price, current_price * (1.0 + horizon_buffer))
         stop_loss_price = auto_buy_price * (1.0 - max(avg_daily_range_pct * 0.8, 0.02))
     else:
-        # Tren turun (Bearish):
-        # Auto Sell dipasang dekat harga saat ini / pantulan resistance kecil untuk mengamankan profit/cut risk
         auto_sell_price = current_price * (1.0 + min(avg_daily_range_pct * 0.35, 0.025))
-        # Auto Buy dipasang di area diskon dekat prediksi Close bawah (buyback target)
         auto_buy_price = min(predicted_price, current_price * (1.0 - horizon_buffer))
+        if lower_bound is not None:
+            auto_buy_price = max(lower_bound, min(auto_buy_price, predicted_price))
         stop_loss_price = auto_buy_price * (1.0 - max(avg_daily_range_pct * 0.8, 0.025))
+
+    upside = max(0.0, auto_sell_price - auto_buy_price)
+    downside = max(current_price * 0.005, abs(auto_buy_price - stop_loss_price))
+    risk_reward_ratio = round(upside / downside, 2)
 
     return {
         "decision": decision,
         "buy_score": float(buy_pct),
         "hold_score": float(hold_pct),
         "sell_score": float(sell_pct),
+        "score_type": "signal_strength",
         "auto_buy_price": round(float(auto_buy_price), 2),
         "auto_sell_price": round(float(auto_sell_price), 2),
         "stop_loss_price": round(float(stop_loss_price), 2),
+        "expected_return_pct": round(expected_return_pct, 2),
+        "net_expected_return_pct": round(net_expected_return_pct, 2),
+        "transaction_cost_pct": round(total_cost_pct, 2),
+        "uncertainty_pct": round(uncertainty_pct, 2),
+        "risk_reward_ratio": risk_reward_ratio,
+        "volatility_regime": vol_regime,
     }
