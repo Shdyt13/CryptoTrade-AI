@@ -176,6 +176,96 @@ def clear_evaluated_predictions(timeframe: str, coin: str = "ETH") -> None:
         )
 
 
+def clear_pending_predictions(timeframe: str, coin: str = "ETH") -> None:
+    with _connect() as connection, connection.cursor() as cursor:
+        cursor.execute(
+            """
+            DELETE FROM predictions
+            WHERE coin = %s AND timeframe = %s AND evaluated = FALSE
+            """,
+            (coin.upper(), timeframe),
+        )
+
+
+def latest_evaluated_target_date_wib(timeframe: str, coin: str = "ETH") -> str | None:
+    with _connect() as connection, connection.cursor() as cursor:
+        cursor.execute(
+            """
+            SELECT TO_CHAR((MAX(target_time) AT TIME ZONE 'Asia/Jakarta')::date, 'YYYY-MM-DD')
+            FROM predictions
+            WHERE coin = %s
+              AND timeframe = %s
+              AND evaluated = TRUE
+              AND actual_price IS NOT NULL
+              AND (target_time AT TIME ZONE 'Asia/Jakarta')::date < (NOW() AT TIME ZONE 'Asia/Jakarta')::date
+            """,
+            (coin.upper(), timeframe),
+        )
+        row = cursor.fetchone()
+        return row[0] if row and row[0] else None
+
+
+def latest_active_target_date_wib(timeframe: str, coin: str = "ETH") -> str | None:
+    with _connect() as connection, connection.cursor() as cursor:
+        cursor.execute(
+            """
+            SELECT TO_CHAR((target_time AT TIME ZONE 'Asia/Jakarta')::date, 'YYYY-MM-DD')
+            FROM predictions
+            WHERE coin = %s AND timeframe = %s AND evaluated = FALSE
+            ORDER BY created_at DESC
+            LIMIT 1
+            """,
+            (coin.upper(), timeframe),
+        )
+        row = cursor.fetchone()
+        return row[0] if row and row[0] else None
+
+
+def is_prediction_cycle_due(
+    timeframe: str,
+    coin: str,
+    today_wib_str: str,
+) -> bool:
+    """
+    Mengecek apakah siklus prediksi aktif untuk horizon tertentu sudah waktunya
+    diperbarui (reset pukul 00:00 WIB):
+    - Jika belum ada prediksi aktif (evaluated = FALSE), maka WAJIB diprediksi (True).
+    - Jika sudah ada prediksi aktif dengan target_date_wib:
+      Selama today_wib_str < target_date_wib, siklus masih berjalan (dikunci -> False).
+      Begitu today_wib_str >= target_date_wib (pukul 00:00 WIB pada tanggal target/reset),
+      siklus lama selesai dan prediksi baru langsung dijalankan (True).
+    """
+    active_target = latest_active_target_date_wib(timeframe, coin)
+    if not active_target:
+        return True
+    return today_wib_str >= active_target
+
+
+def is_evaluation_history_due(
+    timeframe: str,
+    coin: str,
+    last_closed_date_str: str,
+) -> bool:
+    if evaluated_count(timeframe, coin) < 10:
+        return True
+    if latest_evaluated_target_date_wib(timeframe, coin) != last_closed_date_str:
+        return True
+    return False
+
+
+def is_horizon_up_to_date(
+    timeframe: str,
+    coin: str,
+    last_closed_date_str: str,
+    today_wib_str: str,
+) -> bool:
+    if is_evaluation_history_due(timeframe, coin, last_closed_date_str):
+        return False
+    if is_prediction_cycle_due(timeframe, coin, today_wib_str):
+        return False
+    return True
+
+
 def upsert_daily_candles(candles: list[dict[str, Any]], coin: str = "ETH") -> None:
     if not candles:
         return
@@ -339,7 +429,7 @@ def latest_prediction(timeframe: str, coin: str = "ETH") -> dict[str, Any] | Non
                    actual_price, error_mape, error_mae, error_rmse, evaluated
             FROM predictions
             WHERE coin = %s AND timeframe = %s
-            ORDER BY created_at DESC
+            ORDER BY (CASE WHEN evaluated = FALSE THEN 0 ELSE 1 END), created_at DESC
             LIMIT 1
             """,
             (coin.upper(), timeframe),

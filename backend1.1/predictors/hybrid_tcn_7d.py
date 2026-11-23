@@ -21,8 +21,10 @@ sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from config import COINS, DEFAULT_COIN, REQUIRED_DAILY_VARIABLES
 from database import (
     clear_evaluated_predictions,
+    clear_pending_predictions,
     evaluated_count,
     insert_prediction,
+    latest_evaluated_target_date_wib,
     upsert_accuracy,
 )
 from decision.signal_engine import generate_decision
@@ -32,7 +34,7 @@ from evaluation.metrics import (
     calculate_mape,
     calculate_rmse,
 )
-from ingestion.fetcher import fetch_daily_ohlcv_validated
+from ingestion.fetcher import WIB_TZ, fetch_daily_ohlcv_validated
 
 LOOKBACK = 14      # 14 hari ke belakang (data daily OHLCV yang sudah close)
 HORIZON = 7        # 7 hari ke depan (prediksi Close 7 hari mendatang)
@@ -163,7 +165,12 @@ def seed_validation_history(
     Mengevaluasi hasil prediksi model Hybrid TCN + XGBoost (7d) secara out-of-sample
     HANYA pada candle harian yang SUDAH TUTUP (is_closed = True, yaitu s/d kemarin).
     """
-    if evaluated_count("7d", coin) >= 10:
+    last_closed_wib = str(df["wib_date"].iloc[-1]) if "wib_date" in df.columns else None
+    if (
+        evaluated_count("7d", coin) >= 10
+        and last_closed_wib
+        and latest_evaluated_target_date_wib("7d", coin) == last_closed_wib
+    ):
         return
 
     n_samples = min(max_points, len(x_seq_all))
@@ -278,10 +285,10 @@ def seed_validation_history(
         )
 
 
-def train_and_predict(coin: str = DEFAULT_COIN):
+def train_and_predict(coin: str = DEFAULT_COIN, update_active: bool = True):
     coin_code = coin.upper()
     print(
-        f"⚡ [{coin_code}] Starting Hybrid TCN + XGBoost Residual Stacking (7-Day Horizon | Input: Closed Daily open, high, low, close, volume)..."
+        f"⚡ [{coin_code}] Starting Hybrid TCN + XGBoost Residual Stacking (7-Day / 168h Cycle | Input: Closed Daily open, high, low, close, volume)..."
     )
 
     raw_df, validation = fetch_daily_ohlcv_validated(
@@ -363,6 +370,10 @@ def train_and_predict(coin: str = DEFAULT_COIN):
         base_indices,
     )
 
+    if not update_active:
+        print(f"🔒 [{coin_code}] Siklus aktif 7d (168 jam / 24x7 jam) masih dikunci s/d jadwal reset 00:00 WIB.")
+        return
+
     # --- TAHAP 3: Prediksi Close 7 Hari ke Depan dari Candle Closed Terakhir ---
     last_window = scaled_ohlcv[-LOOKBACK:].reshape(1, LOOKBACK, n_features)
     tcn_latest_scaled = tcn_model.predict(last_window, verbose=0)[0][0]
@@ -390,17 +401,22 @@ def train_and_predict(coin: str = DEFAULT_COIN):
     )
 
     now = datetime.now(timezone.utc)
-    target_time = last_closed_ts + timedelta(days=HORIZON)
+    today_wib = now.astimezone(WIB_TZ).date()
+    target_wib_date = today_wib + timedelta(days=HORIZON)
+    target_time = WIB_TZ.localize(
+        datetime(target_wib_date.year, target_wib_date.month, target_wib_date.day, 0, 0, 0)
+    ).astimezone(timezone.utc)
 
     print(
         f"💵 [{coin_code}] Last Closed Daily Candle ({latest_row.get('wib_date', last_closed_ts.date())}): "
         f"Close Rp {current_close:,.0f}"
     )
     print(
-        f"🔮 [{coin_code}] Hybrid TCN+XGBoost 7d Predicted Close (Target {target_time.date()}): Rp {predicted_close:,.0f} "
+        f"🔮 [{coin_code}] Hybrid TCN+XGBoost 7d Predicted Close (Target {target_wib_date}): Rp {predicted_close:,.0f} "
         f"(Base TCN: Rp {tcn_latest_price:,.0f}, Residual XGB: {residual_correction:+,.0f})"
     )
 
+    clear_pending_predictions("7d", coin=coin_code)
     insert_prediction(
         {
             "coin": coin_code,

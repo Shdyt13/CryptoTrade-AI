@@ -9,34 +9,34 @@ const Sidebar = ({ selectedCoin = 'ETH', onSelectCoin }) => {
   ];
 
   return (
-    <div className="w-60 bg-slate-900 border-r border-slate-800 min-h-screen p-4 flex-col fixed left-0 top-0 hidden md:flex z-20">
+    <div className="w-60 bg-[#111827] border-r border-[#393329] min-h-screen p-4 flex-col fixed left-0 top-0 hidden md:flex z-20">
       {/* Logo Sistem Bertema Trading */}
       <div className="flex items-center gap-3 mb-7 px-1.5">
-        <TradingLogoIcon size={38} className="shrink-0 shadow-lg shadow-blue-900/30 rounded-xl" />
+        <TradingLogoIcon size={38} className="shrink-0 shadow-lg shadow-[#0B0D10]/50 rounded-xl" />
         <div>
-          <h1 className="font-bold text-white text-sm leading-tight tracking-wide">
+          <h1 className="font-bold text-[#F1EEE7] text-sm leading-tight tracking-wide">
             CryptoTrade AI
           </h1>
-          <p className="text-[11px] text-emerald-400 font-medium flex items-center gap-1 mt-0.5">
-            <TrendingUp size={11} /> Daily OHLCV Trading
+          <p className="text-[11px] text-[#C6A15B] font-medium flex items-center gap-1 mt-0.5">
+            <TrendingUp size={11} className="text-[#C6A15B]" /> Daily OHLCV Trading
           </p>
         </div>
       </div>
 
-      {/* Menu Utama */}
+      {/* Menu Utama (Antique Gold #C6A15B Highlight) */}
       <div className="mb-6">
-        <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-2 px-2">
+        <div className="text-[11px] font-semibold uppercase tracking-wider text-[#9299A5] mb-2 px-2">
           Menu Trading
         </div>
-        <div className="flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl text-xs bg-gradient-to-r from-blue-600 to-indigo-600 text-white font-semibold shadow-md shadow-blue-900/30">
-          <CandlestickChart size={16} />
+        <div className="flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl text-xs bg-[#C6A15B] text-[#0B0D10] font-bold shadow-md shadow-[#C6A15B]/20">
+          <CandlestickChart size={16} className="text-[#0B0D10]" />
           <span>Dashboard Trading</span>
         </div>
       </div>
 
       {/* Pilih Koin dengan Icon Logo Resmi ETH & SUI */}
       <div className="mb-6">
-        <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-2 px-2">
+        <div className="text-[11px] font-semibold uppercase tracking-wider text-[#9299A5] mb-2 px-2">
           Pilih Aset Koin
         </div>
         <div className="space-y-2">
@@ -48,19 +48,19 @@ const Sidebar = ({ selectedCoin = 'ETH', onSelectCoin }) => {
                 onClick={() => onSelectCoin && onSelectCoin(c.code)}
                 className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-semibold transition-all border ${
                   active
-                    ? 'bg-blue-600/20 text-white border-blue-500/60 shadow-sm'
-                    : 'bg-slate-800/40 text-slate-400 border-slate-800 hover:bg-slate-800 hover:text-slate-200'
+                    ? 'bg-[#192231] text-[#F1EEE7] border-[#C6A15B] shadow-sm'
+                    : 'bg-[#0B0D10]/60 text-[#9299A5] border-[#393329] hover:bg-[#192231] hover:text-[#F1EEE7]'
                 }`}
               >
                 <div className="flex items-center gap-2.5">
                   <CoinLogo coin={c.code} size={24} className="shrink-0" />
                   <div className="text-left">
                     <div className="font-bold leading-tight">{c.pair}</div>
-                    <div className="text-[10px] text-slate-400 font-normal">{c.name}</div>
+                    <div className="text-[10px] text-[#9299A5] font-normal">{c.name}</div>
                   </div>
                 </div>
                 {active && (
-                  <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+                  <span className="w-2.5 h-2.5 rounded-full bg-[#C6A15B] ring-2 ring-[#C6A15B]/30"></span>
                 )}
               </button>
             );
@@ -68,23 +68,26 @@ const Sidebar = ({ selectedCoin = 'ETH', onSelectCoin }) => {
         </div>
       </div>
 
-      {/* Info Ringkas Model */}
-      <div className="bg-slate-800/40 border border-slate-800 rounded-xl p-3 text-[11px] text-slate-400 space-y-1.5">
-        <div className="text-slate-300 font-semibold flex items-center gap-1.5 mb-1">
-          <Layers size={12} className="text-indigo-400" /> Algoritma Prediksi
+      {/* Info Ringkas Model (Card Background: Dark Slate #192231 + Border Dark Bronze #393329) */}
+      <div className="bg-[#192231] border border-[#393329] rounded-xl p-3.5 text-[11px] text-[#9299A5] space-y-1.5">
+        <div className="text-[#F1EEE7] font-semibold flex items-center gap-1.5 mb-1">
+          <Layers size={13} className="text-[#C6A15B]" /> Algoritma Prediksi
         </div>
         <div>
-          <span className="text-blue-400 font-semibold">1 Hari:</span> LSTM
+          <span className="text-[#C6A15B] font-semibold">1 Hari:</span>{' '}
+          <span className="text-[#F1EEE7]">LSTM</span>
         </div>
         <div>
-          <span className="text-indigo-400 font-semibold">3 Hari:</span> Hybrid LSTM + XGBoost
+          <span className="text-[#C6A15B] font-semibold">3 Hari:</span>{' '}
+          <span className="text-[#F1EEE7]">Hybrid LSTM + XGBoost</span>
         </div>
         <div>
-          <span className="text-purple-400 font-semibold">7 Hari:</span> Hybrid TCN + XGBoost
+          <span className="text-[#C6A15B] font-semibold">7 Hari:</span>{' '}
+          <span className="text-[#F1EEE7]">Hybrid TCN + XGBoost</span>
         </div>
       </div>
 
-      <div className="text-[11px] text-slate-600 px-2 mt-auto pt-4">
+      <div className="text-[11px] text-[#9299A5]/70 px-2 mt-auto pt-4">
         &copy; 2025 Sapar Hidayat
       </div>
     </div>

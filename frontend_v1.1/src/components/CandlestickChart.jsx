@@ -65,6 +65,10 @@ const CandlestickChart = ({ coin = 'ETH' }) => {
   const lastClosedLabel = lastCandle
     ? formatWibShort(lastCandle.timestamp || lastCandle.wib_date)
     : '-';
+  const startPredLabel =
+    activePred && (activePred.start_prediction_at || activePred.created_at)
+      ? formatWibShort(activePred.start_prediction_at || activePred.created_at)
+      : '';
   const targetPredLabel =
     activePred && activePred.target_time ? formatWibShort(activePred.target_time) : '';
 
@@ -92,21 +96,22 @@ const CandlestickChart = ({ coin = 'ETH' }) => {
       return [Math.min(o, cl), Math.max(o, cl)];
     });
 
+    // Emerald Green (#0F6B50 / #159A74) untuk candle bullish & Rose untuk candle bearish
     const bgColors = candles.map((c) =>
       Number(c.close) >= Number(c.open)
-        ? 'rgba(16, 185, 129, 0.85)'
-        : 'rgba(244, 63, 94, 0.85)'
+        ? 'rgba(15, 107, 80, 0.92)'
+        : 'rgba(225, 29, 72, 0.85)'
     );
     const borderColors = candles.map((c) =>
-      Number(c.close) >= Number(c.open) ? '#10b981' : '#f43f5e'
+      Number(c.close) >= Number(c.open) ? '#159A74' : '#f43f5e'
     );
 
     if (hasProj && lastCandle) {
       const lastClose = Number(lastCandle.close);
       const predClose = Number(activePred.predicted_price);
       bodyData.push([Math.min(lastClose, predClose), Math.max(lastClose, predClose)]);
-      bgColors.push('rgba(59, 130, 246, 0.55)');
-      borderColors.push('#60a5fa');
+      bgColors.push('rgba(198, 161, 91, 0.65)');
+      borderColors.push('#C6A15B');
     }
 
     const predCloseVal = hasProj ? Number(activePred.predicted_price) : null;
@@ -144,11 +149,11 @@ const CandlestickChart = ({ coin = 'ETH' }) => {
         type: 'line',
         label: `Prediksi Close: ${formatIdr(predCloseVal)}`,
         data: Array(totalLen).fill(predCloseVal),
-        borderColor: '#38bdf8',
+        borderColor: '#C6A15B',
         borderWidth: 2,
         borderDash: [6, 4],
         pointRadius: (ctx) => (ctx.dataIndex === totalLen - 1 ? 5 : 0),
-        pointBackgroundColor: '#38bdf8',
+        pointBackgroundColor: '#C6A15B',
         fill: false,
         order: 1,
       });
@@ -159,7 +164,7 @@ const CandlestickChart = ({ coin = 'ETH' }) => {
         type: 'line',
         label: `Auto Sell: ${formatIdr(autoSellVal)}`,
         data: Array(totalLen).fill(autoSellVal),
-        borderColor: '#10b981',
+        borderColor: '#159A74',
         borderWidth: 1.8,
         borderDash: [4, 4],
         pointRadius: 0,
@@ -173,9 +178,9 @@ const CandlestickChart = ({ coin = 'ETH' }) => {
         type: 'line',
         label: `Auto Buy: ${formatIdr(autoBuyVal)}`,
         data: Array(totalLen).fill(autoBuyVal),
-        borderColor: '#f59e0b',
+        borderColor: '#DFC082',
         borderWidth: 1.8,
-        borderDash: [4, 4],
+        borderDash: [3, 4],
         pointRadius: 0,
         fill: false,
         order: 1,
@@ -209,9 +214,9 @@ const CandlestickChart = ({ coin = 'ETH' }) => {
 
           const isBull = Number(candle.close) >= Number(candle.open);
           ctx.strokeStyle = candle.isProjection
-            ? '#60a5fa'
+            ? '#C6A15B'
             : isBull
-            ? '#10b981'
+            ? '#159A74'
             : '#f43f5e';
           ctx.lineWidth = candle.isProjection ? 2 : 1.5;
           ctx.setLineDash(candle.isProjection ? [3, 3] : []);
@@ -257,7 +262,7 @@ const CandlestickChart = ({ coin = 'ETH' }) => {
       plugins: {
         legend: {
           position: 'top',
-          labels: { color: '#cbd5e1', font: { size: 11 }, usePointStyle: true },
+          labels: { color: '#F1EEE7', font: { size: 11 }, usePointStyle: true },
         },
         tooltip: {
           callbacks: {
@@ -290,15 +295,15 @@ const CandlestickChart = ({ coin = 'ETH' }) => {
         y: {
           min: yBounds.min,
           max: yBounds.max,
-          grid: { color: '#1e293b' },
+          grid: { color: '#192231' },
           ticks: {
-            color: '#94a3b8',
+            color: '#9299A5',
             callback: (val) => `Rp ${Number(val).toLocaleString('id-ID')}`,
           },
         },
         x: {
-          grid: { color: '#1e293b' },
-          ticks: { color: '#94a3b8', maxRotation: 30 },
+          grid: { color: '#192231' },
+          ticks: { color: '#9299A5', maxRotation: 30 },
         },
       },
     }),
@@ -306,17 +311,17 @@ const CandlestickChart = ({ coin = 'ETH' }) => {
   );
 
   return (
-    <div className="bg-slate-800 p-5 rounded-2xl border border-slate-700 mb-8">
-      {/* Header Ringkas */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 pb-4 border-b border-slate-700/70">
+    <div className="bg-[#111827] p-5 rounded-2xl border border-[#393329] mb-8 shadow-lg">
+      {/* Header Section */}
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 pb-4 border-b border-[#393329]">
         <div>
-          <h2 className="text-base md:text-lg font-bold text-white flex items-center gap-2">
-            <CandleIcon className="text-emerald-400" size={20} />
-            Grafik Candlestick Harian & Strategi Auto Buy / Auto Sell ({coinKey}/IDR)
+          <h2 className="text-base md:text-lg font-bold text-[#F1EEE7] flex items-center gap-2">
+            <CandleIcon className="text-[#C6A15B]" size={20} />
+            Grafik Candlestick Harian &amp; Strategi Auto Buy / Auto Sell ({coinKey}/IDR)
           </h2>
-          <div className="flex flex-wrap items-center gap-2 mt-1 text-xs">
+          <div className="flex flex-wrap items-center gap-3 mt-1 text-xs">
             {isDataValid ? (
-              <span className="text-emerald-400 flex items-center gap-1 font-medium">
+              <span className="text-[#22c55e] flex items-center gap-1 font-medium">
                 <CheckCircle2 size={13} /> Variabel Daily (Open, High, Low, Close, Volume) Lengkap s/d {lastClosedLabel}
               </span>
             ) : (
@@ -324,18 +329,25 @@ const CandlestickChart = ({ coin = 'ETH' }) => {
                 <AlertOctagon size={13} /> Variabel Daily Belum Lengkap — Prediksi Ditangguhkan
               </span>
             )}
+            {startPredLabel && targetPredLabel && (
+              <span className="text-[11px] font-mono bg-[#0B0D10] border border-[#393329] px-2.5 py-0.5 rounded-lg text-[#9299A5]">
+                Start: <b className="text-[#F1EEE7]">{startPredLabel}</b> &rarr; Target:{' '}
+                <b className="text-[#C6A15B]">{targetPredLabel}</b>
+              </span>
+            )}
           </div>
         </div>
 
-        <div className="flex bg-slate-900 p-1 rounded-xl border border-slate-700 self-start md:self-auto">
+        {/* Selector Horizon (Antique Gold Active Button) */}
+        <div className="flex bg-[#0B0D10] p-1 rounded-xl border border-[#393329] self-start md:self-auto gap-1">
           {HORIZONS.map((h) => (
             <button
               key={h.id}
               onClick={() => setSelectedHorizon(h.id)}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
+              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
                 selectedHorizon === h.id
-                  ? 'bg-blue-600 text-white'
-                  : 'text-slate-400 hover:text-white'
+                  ? 'bg-[#C6A15B] text-[#0B0D10] shadow-sm'
+                  : 'text-[#9299A5] hover:text-[#F1EEE7] hover:bg-[#192231]'
               }`}
             >
               {h.label}
@@ -344,19 +356,19 @@ const CandlestickChart = ({ coin = 'ETH' }) => {
         </div>
       </div>
 
-      {/* Area Chart */}
+      {/* Area Chart (Canvas Background Midnight Black #0B0D10) */}
       {loading ? (
-        <div className="h-80 flex items-center justify-center text-slate-400 animate-pulse">
+        <div className="h-80 flex items-center justify-center text-[#9299A5] animate-pulse">
           Memuat grafik candlestick harian...
         </div>
       ) : !isDataValid ? (
-        <div className="mt-4 p-6 rounded-xl bg-rose-950/30 border border-rose-500/40 text-center">
-          <p className="text-xs text-slate-300">
-            Data harian belum memiliki seluruh variabel wajib (<b>open, high, low, close, volume</b>). Prediksi belum dapat dilakukan.
+        <div className="mt-4 p-6 rounded-xl bg-[#0B0D10] border border-[#393329] text-center">
+          <p className="text-xs text-[#9299A5]">
+            Data harian belum memiliki seluruh variabel wajib (<b className="text-[#F1EEE7]">open, high, low, close, volume</b>). Prediksi belum dapat dilakukan.
           </p>
         </div>
       ) : (
-        <div className="h-80 mt-4">
+        <div className="h-80 mt-4 bg-[#0B0D10] p-4 rounded-xl border border-[#393329]">
           <Bar
             key={`${coinKey}-${selectedHorizon}`}
             data={chartData}

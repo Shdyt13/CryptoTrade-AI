@@ -12,21 +12,22 @@ function App() {
 
   return (
     <ErrorBoundary>
-      <div className="flex min-h-screen bg-[#0f172a] text-slate-200 font-sans">
-        {/* SIDEBAR */}
+      {/* Primary Background: Midnight Black #0B0D10 (45%) & Text Primary: Ivory White #F1EEE7 */}
+      <div className="flex min-h-screen bg-[#0B0D10] text-[#F1EEE7] font-sans">
+        {/* SIDEBAR (Secondary Background: Deep Navy #111827 - 25%) */}
         <Sidebar selectedCoin={selectedCoin} onSelectCoin={setSelectedCoin} />
 
         {/* KONTEN UTAMA */}
         <main className="flex-1 md:ml-60 p-4 md:p-7 overflow-y-auto min-h-screen max-w-7xl mx-auto">
-          {/* Header Bertema Trading dengan Logo Koin */}
-          <header className="mb-6 flex flex-col sm:flex-row sm:justify-between sm:items-center gap-4 border-b border-slate-800 pb-4">
+          {/* Header Bertema Trading dengan Logo Koin & Border Dark Bronze #393329 */}
+          <header className="mb-6 flex flex-col sm:flex-row sm:justify-between sm:items-center gap-4 border-b border-[#393329] pb-4">
             <div className="flex items-center gap-3">
               <div className="md:hidden">
                 <TradingLogoIcon size={34} />
               </div>
               <CoinLogo coin={selectedCoin} size={36} className="shrink-0 drop-shadow" />
               <div>
-                <h1 className="text-lg md:text-2xl font-bold text-white flex items-center gap-2">
+                <h1 className="text-lg md:text-2xl font-bold text-[#F1EEE7] flex items-center gap-2">
                   <span>
                     {selectedCoin === 'SUI'
                       ? 'Sui Network (SUI/IDR)'
@@ -34,14 +35,14 @@ function App() {
                     — AI Trading Predictor
                   </span>
                 </h1>
-                <p className="text-slate-400 text-xs mt-0.5">
+                <p className="text-[#9299A5] text-xs mt-0.5">
                   Prediksi Harga Close Harian (1, 3, 7 Hari), Rekomendasi Buy/Hold/Sell, Auto Buy/Sell &amp; Evaluasi Aktual.
                 </p>
               </div>
             </div>
 
-            {/* Pemilih Koin ETH / SUI dengan Logo Resmi */}
-            <div className="flex items-center bg-slate-900 p-1.5 rounded-xl border border-slate-700 self-start sm:self-auto gap-1">
+            {/* Pemilih Koin ETH / SUI (Secondary Background #111827 + Primary Accent Antique Gold #C6A15B) */}
+            <div className="flex items-center bg-[#111827] p-1.5 rounded-xl border border-[#393329] self-start sm:self-auto gap-1.5">
               {[
                 { code: 'ETH', label: 'ETH/IDR' },
                 { code: 'SUI', label: 'SUI/IDR' },
@@ -51,10 +52,10 @@ function App() {
                   <button
                     key={item.code}
                     onClick={() => setSelectedCoin(item.code)}
-                    className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
+                    className={`flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all ${
                       active
-                        ? 'bg-blue-600 text-white shadow'
-                        : 'text-slate-400 hover:text-white hover:bg-slate-800'
+                        ? 'bg-[#C6A15B] text-[#0B0D10] shadow-md shadow-[#C6A15B]/20'
+                        : 'text-[#9299A5] hover:text-[#F1EEE7] hover:bg-[#192231]'
                     }`}
                   >
                     <CoinLogo coin={item.code} size={18} />
@@ -65,7 +66,7 @@ function App() {
             </div>
           </header>
 
-          {/* 1. Harga Pasar Saat Ini */}
+          {/* 1. Harga Pasar Saat Ini (Real-Time) */}
           <PriceTicker coin={selectedCoin} />
 
           {/* 2. Kartu Prediksi 3 Horizon (1 Hari, 3 Hari, 7 Hari) */}

@@ -11,8 +11,10 @@ sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from config import COINS, DEFAULT_COIN, REQUIRED_DAILY_VARIABLES
 from database import (
     clear_evaluated_predictions,
+    clear_pending_predictions,
     evaluated_count,
     insert_prediction,
+    latest_evaluated_target_date_wib,
     upsert_accuracy,
 )
 from decision.signal_engine import generate_decision
@@ -22,7 +24,7 @@ from evaluation.metrics import (
     calculate_mape,
     calculate_rmse,
 )
-from ingestion.fetcher import fetch_daily_ohlcv_validated
+from ingestion.fetcher import WIB_TZ, fetch_daily_ohlcv_validated
 
 LOOKBACK = 14      # 14 hari ke belakang (data daily OHLCV yang sudah close)
 HORIZON = 1        # 1 hari ke depan (prediksi Close hari berikutnya)
@@ -74,7 +76,12 @@ def seed_validation_history(
     HANYA pada candle harian yang SUDAH TUTUP (is_closed = True, yaitu s/d kemarin).
     Candle hari ini yang sedang berjalan tidak dimasukkan ke evaluasi karena belum memiliki Close akhir.
     """
-    if evaluated_count("1d", coin) >= 10:
+    last_closed_wib = str(df["wib_date"].iloc[-1]) if "wib_date" in df.columns else None
+    if (
+        evaluated_count("1d", coin) >= 10
+        and last_closed_wib
+        and latest_evaluated_target_date_wib("1d", coin) == last_closed_wib
+    ):
         return
 
     n_samples = min(max_points, len(x_all))
@@ -172,10 +179,10 @@ def seed_validation_history(
         )
 
 
-def train_and_predict(coin: str = DEFAULT_COIN):
+def train_and_predict(coin: str = DEFAULT_COIN, update_active: bool = True):
     coin_code = coin.upper()
     print(
-        f"🧠 [{coin_code}] Starting Multivariate Daily LSTM Engine (1-Day Horizon | Input: Closed Daily open, high, low, close, volume)..."
+        f"🧠 [{coin_code}] Starting Multivariate Daily LSTM Engine (1-Day / 24h Cycle | Input: Closed Daily open, high, low, close, volume)..."
     )
 
     # Ambil HANYA candle daily yang sudah selesai/closed (only_closed=True)
@@ -220,6 +227,10 @@ def train_and_predict(coin: str = DEFAULT_COIN):
 
     seed_validation_history(coin_code, df, target_scaler, model, x_all, y_all, base_indices)
 
+    if not update_active:
+        print(f"🔒 [{coin_code}] Siklus aktif 1d masih berlaku s/d 00:00 WIB berikutnya.")
+        return
+
     # Lanjutkan fine-tune singkat pada seluruh candle yang sudah closed untuk memprediksi 1 hari ke depan
     if len(x_all) > split_idx:
         model.fit(x_all[split_idx:], y_all[split_idx:], epochs=5, batch_size=BATCH_SIZE, verbose=0)
@@ -244,18 +255,22 @@ def train_and_predict(coin: str = DEFAULT_COIN):
     )
 
     now = datetime.now(timezone.utc)
-    # Target waktu prediksi 1d adalah 1 hari setelah candle daily terakhir yang sudah close (misal: 14 Nov -> target 15 Nov)
-    target_time = last_closed_ts + timedelta(days=HORIZON)
+    today_wib = now.astimezone(WIB_TZ).date()
+    target_wib_date = today_wib + timedelta(days=HORIZON)
+    target_time = WIB_TZ.localize(
+        datetime(target_wib_date.year, target_wib_date.month, target_wib_date.day, 0, 0, 0)
+    ).astimezone(timezone.utc)
 
     print(
         f"💵 [{coin_code}] Last Closed Daily Candle ({latest_row.get('wib_date', last_closed_ts.date())}): "
         f"Close Rp {current_close:,.0f}"
     )
     print(
-        f"🔮 [{coin_code}] Predicted 1d Close (Target {target_time.date()}): "
+        f"🔮 [{coin_code}] Predicted 1d Close (Target {target_wib_date}): "
         f"Rp {predicted_close:,.0f} ({change_pct:+.2f}%)"
     )
 
+    clear_pending_predictions("1d", coin=coin_code)
     insert_prediction(
         {
             "coin": coin_code,

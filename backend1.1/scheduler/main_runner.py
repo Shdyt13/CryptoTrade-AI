@@ -8,82 +8,82 @@ import schedule
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from bootstrap import ensure_initial_data
-from config import COINS, TIMEFRAMES
+from config import COINS
 from database import init_db
-from evaluation import evaluator
 from ingestion import fetcher
-from predictors import hybrid_3d, hybrid_tcn_7d, lstm_1d
+from ingestion.fetcher import WIB_TZ
+
+_last_checked_wib_date = None
 
 
 def run_safely(job_func, job_name: str):
     """Wrapper agar jika satu job error, scheduler TIDAK mati."""
-    print(f"\n⏳ [{datetime.now().strftime('%H:%M:%S')}] Starting Job: {job_name}")
+    now_wib = datetime.now(WIB_TZ).strftime("%Y-%m-%d %H:%M:%S WIB")
+    print(f"\n⏳ [{now_wib}] Starting Job: {job_name}")
     try:
         job_func()
-        print(f"✅ [{datetime.now().strftime('%H:%M:%S')}] Finished Job: {job_name}")
+        print(f"✅ [{now_wib}] Finished Job: {job_name}")
     except Exception as e:
         print(f"❌ ERROR in {job_name}: {e}")
         traceback.print_exc()
 
 
-def job_ingest():
-    run_safely(fetcher.ingest_all_coins, "Multi-Coin Ingestion Engine (ETH & SUI)")
+def job_update_live_ticker():
+    """
+    Hanya memperbarui harga ticker pasar spot (PriceTicker) setiap 60 detik
+    TANPA mengubah prediksi maupun strategi Auto Buy / Auto Sell yang sedang aktif.
+    """
+    for coin_code in COINS.keys():
+        price_data = fetcher.get_indodax_price(coin_code)
+        if price_data:
+            fetcher.save_to_database(price_data, coin=coin_code)
 
 
-def job_predict_1d():
-    for coin in COINS.keys():
-        run_safely(
-            lambda c=coin: lstm_1d.train_and_predict(c),
-            f"[{coin}] LSTM 1-Day Predictor",
+def job_midnight_wib_check():
+    """
+    Memeriksa apakah waktu sudah melewati pergantian hari pukul 00:00 WIB (Asia/Jakarta).
+    Tepat saat masuk pukul 00:00 WIB:
+    - Prediksi 1 Hari (1d — siklus 24 jam) direset & diprediksi ulang.
+    - Prediksi 3 Hari (3d — siklus 72 jam / 24x3 jam) dicek: jika sudah mencapai batas 3 hari, diprediksi ulang.
+    - Prediksi 7 Hari (7d — siklus 168 jam / 24x7 jam) dicek: jika sudah mencapai batas 7 hari, diprediksi ulang.
+    """
+    global _last_checked_wib_date
+    today_wib = datetime.now(WIB_TZ).date()
+    if _last_checked_wib_date != today_wib:
+        print(
+            f"\n🕛 [00:00 WIB Rollover -> {today_wib}] Menjalankan evaluasi & pembaruan siklus prediksi harian..."
         )
-
-
-def job_predict_3d():
-    for coin in COINS.keys():
         run_safely(
-            lambda c=coin: hybrid_3d.train_and_predict(c),
-            f"[{coin}] Hybrid LSTM+XGBoost 3-Day Predictor",
+            lambda: ensure_initial_data(is_startup=False),
+            f"Midnight 00:00 WIB Cycle Update ({today_wib})",
         )
-
-
-def job_forecast_7d():
-    for coin in COINS.keys():
-        run_safely(
-            lambda c=coin: hybrid_tcn_7d.train_and_predict(c),
-            f"[{coin}] Hybrid TCN+XGBoost 7-Day Predictor",
-        )
-
-
-def job_evaluate():
-    for coin in COINS.keys():
-        for tf, cfg in TIMEFRAMES.items():
-            run_safely(
-                lambda t=tf, d=cfg["duration_minutes"], c=coin: evaluator.evaluate_predictions(
-                    t, d, coin=c
-                ),
-                f"[{coin}] Evaluator {tf}",
-            )
+        _last_checked_wib_date = today_wib
 
 
 def run_scheduler():
+    global _last_checked_wib_date
     init_db()
-    print("🚀 Multi-Coin Crypto Predictor (ETH & SUI | 1d LSTM, 3d Hybrid LSTM+XGB, 7d Hybrid TCN+XGB) System STARTED")
-    print("   (Tekan Ctrl+C untuk menghentikan sistem)\n")
+    today_wib = datetime.now(WIB_TZ).date()
+    print(
+        "🚀 CryptoTrade AI Scheduler STARTED\n"
+        "   • Siklus 1 Hari (1d - LSTM): Setiap 24 Jam (Reset pukul 00:00 WIB)\n"
+        "   • Siklus 3 Hari (3d - Hybrid LSTM+XGB): Setiap 72 Jam / 24x3 Jam (Reset pukul 00:00 WIB)\n"
+        "   • Siklus 7 Hari (7d - Hybrid TCN+XGB): Setiap 168 Jam / 24x7 Jam (Reset pukul 00:00 WIB)\n"
+    )
 
-    print("⚡ Running initial startup jobs...")
-    job_ingest()
-    run_safely(ensure_initial_data, "Initial Real Model Bootstrap (ETH & SUI | 1d, 3d, 7d)")
-    job_forecast_7d()
-    job_predict_1d()
-    job_predict_3d()
-    job_evaluate()
+    # Saat backend/worker baru dihidupkan, langsung jalankan pemeriksaan & prediksi awal,
+    # lalu kunci hasil prediksi hingga pukul 00:00 WIB siklus berikutnya.
+    run_safely(
+        lambda: ensure_initial_data(is_startup=True),
+        f"Backend Startup Prediction & Cycle Sync ({today_wib})",
+    )
+    _last_checked_wib_date = today_wib
 
-    # Jadwal rutin
-    schedule.every(30).seconds.do(job_ingest)
-    schedule.every(1).hours.do(job_predict_1d)
-    schedule.every(3).hours.do(job_predict_3d)
-    schedule.every(6).hours.do(job_forecast_7d)
-    schedule.every(15).minutes.do(job_evaluate)
+    # Jadwal rutin:
+    # 1. Harga spot live (hanya ticker, bukan prediksi) setiap 10 detik
+    schedule.every(10).seconds.do(job_update_live_ticker)
+    # 2. Pengecekan pergantian hari pukul 00:00 WIB setiap 30 detik
+    schedule.every(30).seconds.do(job_midnight_wib_check)
 
     try:
         while True:

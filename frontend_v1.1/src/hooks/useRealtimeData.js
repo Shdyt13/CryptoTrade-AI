@@ -187,11 +187,43 @@ export const useMarketData = () => {
 export const useLatestPrice = (coin = 'ETH') => {
   const { marketData, loading } = useMarketData();
   const coinKey = (coin || 'ETH').toUpperCase();
-  const coinPrice =
+  const [restPrice, setRestPrice] = useState(null);
+
+  useEffect(() => {
+    let active = true;
+    const fetchLatest = async () => {
+      try {
+        const res = await fetch(`${API_URL}/api/prices/latest?coin=${coinKey}`);
+        if (!res.ok) return;
+        const data = await res.json();
+        if (active && data) setRestPrice(data);
+      } catch (err) {
+        // ignore transient network errors
+      }
+    };
+    fetchLatest();
+    const timer = setInterval(fetchLatest, 5000);
+    return () => {
+      active = false;
+      clearInterval(timer);
+    };
+  }, [coinKey]);
+
+  const wsPrice =
     marketData?.coins?.[coinKey]?.price ||
     (coinKey === 'ETH' ? marketData?.price : null) ||
     null;
-  return { priceData: coinPrice, loading };
+
+  // Gunakan data dengan timestamp paling baru antara WebSocket dan REST polling 5 detik
+  let coinPrice = wsPrice || restPrice;
+  if (wsPrice?.timestamp && restPrice?.timestamp) {
+    coinPrice =
+      new Date(restPrice.timestamp).getTime() > new Date(wsPrice.timestamp).getTime()
+        ? restPrice
+        : wsPrice;
+  }
+
+  return { priceData: coinPrice, loading: loading && !coinPrice };
 };
 
 export const usePrediction = (timeframe, coin = 'ETH') => {

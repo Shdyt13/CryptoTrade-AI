@@ -2,7 +2,7 @@ import asyncio
 import json
 import os
 import sys
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 import pandas as pd
 import pytz
 
@@ -17,12 +17,19 @@ from database import (
     evaluation_metrics_summary,
     get_daily_candles,
     init_db,
+    latest_active_target_date_wib,
     latest_prediction,
     latest_price,
     prediction_history,
 )
 from decision.signal_engine import generate_decision, validate_daily_ohlcv
-from ingestion.fetcher import WIB_TZ, fetch_daily_ohlcv_validated
+from ingestion.fetcher import (
+    WIB_TZ,
+    fetch_daily_ohlcv_validated,
+    fetch_ohlcv_df,
+    get_indodax_price,
+    save_to_database,
+)
 
 
 raw_origins = os.getenv(
@@ -56,16 +63,32 @@ def get_coin_candles_and_validation(coin: str, limit: int = 60, min_rows: int = 
     Mengambil data candle harian (open, high, low, close, volume) yang SUDAH LENGKAP / CLOSED
     (tanggal < hari ini WIB) untuk input model & grafik, serta memisahkan candle hari ini
     yang sedang berjalan (belum memiliki Close akhir hari).
+    Jika data di database masih tertinggal dari tanggal hari ini, otomatis tarik data baru dari Indodax.
     """
     coin_code = coin.upper()
     today_wib = datetime.now(WIB_TZ).date()
+    yesterday_wib = today_wib - timedelta(days=1)
     rows = get_daily_candles(coin_code, limit=limit + 5)
 
-    if len(rows) < min_rows + 1:
-        fetch_daily_ohlcv_validated(
-            coin_code, limit=max(limit, 120), min_rows=min_rows, only_closed=True
-        )
+    # Cek apakah candle terakhir di DB masih tertinggal dari kemarin (misal masih tanggal 17 Nov saat hari ini 22 Nov)
+    needs_fresh_fetch = len(rows) < min_rows + 1
+    if rows:
+        last_ts = rows[-1].get("timestamp")
+        last_dt = datetime.fromisoformat(last_ts) if isinstance(last_ts, str) else last_ts
+        if last_dt.tzinfo is None:
+            last_dt = pytz.utc.localize(last_dt)
+        if last_dt.astimezone(WIB_TZ).date() < yesterday_wib:
+            needs_fresh_fetch = True
+
+    if needs_fresh_fetch:
+        fetch_ohlcv_df(coin_code, timeframe="1d", limit=max(limit, 120), only_closed=False)
         rows = get_daily_candles(coin_code, limit=limit + 5)
+
+    # Jika ada siklus prediksi aktif yang sudah melewati batas target/reset (today_wib >= active_target),
+    # jalankan pembaruan siklus di background
+    active_1d_target = latest_active_target_date_wib("1d", coin_code)
+    if not active_1d_target or today_wib.isoformat() >= active_1d_target:
+        start_background_bootstrap(is_startup=False)
 
     closed_rows = []
     running_candle = None
@@ -169,13 +192,56 @@ def enrich_prediction(
     if validation is not None:
         item["data_validation"] = validation
 
+    # Tambahkan informasi siklus pembaruan (24 jam, 72 jam / 24x3, 168 jam / 24x7) & jadwal reset 00:00 WIB berikutnya
+    tf_key = item.get("timeframe", "1d")
+    tf_cfg = TIMEFRAMES.get(tf_key, {})
+    item["cycle_hours"] = tf_cfg.get("cycle_hours", horizon_days * 24)
+    item["schedule_desc"] = tf_cfg.get(
+        "schedule_desc", f"Setiap {horizon_days * 24} Jam (Reset 00:00 WIB)"
+    )
+
+    target_ts = item.get("target_time")
+    if target_ts is not None:
+        t_dt = datetime.fromisoformat(target_ts) if isinstance(target_ts, str) else target_ts
+        if t_dt.tzinfo is None:
+            t_dt = pytz.utc.localize(t_dt)
+        target_wib_date = t_dt.astimezone(WIB_TZ).date()
+        start_wib_date = target_wib_date - timedelta(days=horizon_days)
+
+        start_dt = WIB_TZ.localize(
+            datetime(start_wib_date.year, start_wib_date.month, start_wib_date.day, 0, 0, 0)
+        )
+        next_reset_dt = WIB_TZ.localize(
+            datetime(target_wib_date.year, target_wib_date.month, target_wib_date.day, 0, 0, 0)
+        )
+        item["start_prediction_at"] = start_dt.isoformat()
+        item["next_reset_at"] = next_reset_dt.isoformat()
+
     return item
 
 
+async def _live_price_poller():
+    """
+    Background loop di dalam API untuk menarik harga spot real-time dari Indodax
+    setiap 5 detik, sehingga PriceTicker selalu real-time meskipun worker sedang melatih model.
+    """
+    loop = asyncio.get_running_loop()
+    while True:
+        for coin_code in COINS.keys():
+            try:
+                p_data = await loop.run_in_executor(None, get_indodax_price, coin_code)
+                if p_data:
+                    await loop.run_in_executor(None, save_to_database, p_data, coin_code)
+            except Exception as e:
+                print(f"⚠️ Live poller warning [{coin_code}]: {e}")
+        await asyncio.sleep(5)
+
+
 @app.on_event("startup")
-def startup():
+async def startup():
     init_db()
-    start_background_bootstrap()
+    start_background_bootstrap(is_startup=True)
+    asyncio.create_task(_live_price_poller())
 
 
 @app.get("/health")
