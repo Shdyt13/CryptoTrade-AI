@@ -2,11 +2,11 @@ import asyncio
 import json
 import os
 import sys
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 import pandas as pd
 import pytz
 
-from fastapi import FastAPI, Query, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, HTTPException, Query, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
@@ -34,6 +34,15 @@ from ingestion.fetcher import (
     get_indodax_price,
     save_to_database,
 )
+from forex.market_data_engine import (
+    INSTRUMENTS as FOREX_INSTRUMENTS,
+    PROVIDER_ROUTES as FOREX_PROVIDER_ROUTES,
+    STRATEGY_TIMEFRAMES as FOREX_STRATEGY_TIMEFRAMES,
+    MarketDataEngine,
+    MarketDataError,
+    convert_price_to_idr,
+)
+from forex.predictor import generate_forex_prediction
 from monitoring.drift_monitor import analyze_coin_drift
 
 
@@ -44,6 +53,7 @@ raw_origins = os.getenv(
 allowed_origins = [origin.strip() for origin in raw_origins.split(",") if origin.strip()]
 
 app = FastAPI(title="CryptoTrade AI — Production Market Intelligence & Prediction API (ETH & SUI)")
+forex_market_data = MarketDataEngine()
 app.add_middleware(
     CORSMiddleware,
     allow_origins=allowed_origins if allowed_origins != ["*"] else ["*"],
@@ -512,6 +522,138 @@ def get_drift_monitoring(coin: str = Query(DEFAULT_COIN, description="ETH atau S
             "detected_at": data_ev.get("detected_at"),
         }
     )
+
+
+@app.get("/api/forex/instruments")
+def get_forex_instruments():
+    return {
+        "instruments": [
+            {"code": code, "symbol": symbol, "valuation_currency": "IDR"}
+            for code, symbol in FOREX_INSTRUMENTS.items()
+            if code != "USDIDR"
+        ],
+        "strategies": {
+            strategy: {
+                "timeframes": list(timeframes),
+                "providers": list(FOREX_PROVIDER_ROUTES[strategy]),
+            }
+            for strategy, timeframes in FOREX_STRATEGY_TIMEFRAMES.items()
+        },
+        "providers_ready": {
+            "mt5": bool(os.getenv("FOREX_MT5_BRIDGE_URL")),
+            "dukascopy": bool(os.getenv("FOREX_DUKASCOPY_NODE_URL")),
+            "trading_data": bool(os.getenv("FOREX_TRADING_DATA_URL")),
+            "twelve_data": bool(os.getenv("TWELVE_DATA_API_KEY")),
+            "yahoo_finance": os.getenv("FOREX_YAHOO_FINANCE_ENABLED", "").strip().lower()
+            in ("1", "true", "yes", "on"),
+        },
+        "model_status": "ready",
+    }
+
+
+@app.get("/api/forex/candles/{instrument}")
+async def get_forex_candles(
+    instrument: str,
+    strategy: str = Query(..., description="scalping, day_trading, swing_trading"),
+    timeframe: str = Query(..., description="Strategy-specific candle interval"),
+    limit: int = Query(200, ge=1, le=1000),
+):
+    try:
+        return await asyncio.to_thread(
+            forex_market_data.fetch_bars,
+            instrument,
+            strategy,
+            timeframe,
+            limit,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except MarketDataError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+
+@app.get("/api/forex/market/{instrument}")
+async def get_forex_market(
+    instrument: str,
+    strategy: str = Query(..., description="scalping, day_trading, swing_trading"),
+    timeframe: str = Query(..., description="Strategy-specific candle interval"),
+):
+    code = instrument.upper().replace("/", "").replace("_", "").replace("-", "")
+    symbol = FOREX_INSTRUMENTS.get(code)
+    if symbol is None or code == "USDIDR":
+        raise HTTPException(status_code=422, detail=f"Unsupported forex instrument: {instrument}")
+
+    try:
+        market = await asyncio.to_thread(
+            forex_market_data.fetch_bars,
+            symbol,
+            strategy,
+            timeframe,
+            200,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except MarketDataError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+    latest = market["latest"]
+    idr_value = None
+    usd_idr_rate = None
+    conversion_status = "unavailable"
+    try:
+        usd_idr = await asyncio.to_thread(
+            forex_market_data.fetch_bars,
+            "USD/IDR",
+            strategy,
+            timeframe,
+            1,
+        )
+        usd_idr_rate = usd_idr["latest"]["close"]
+        idr_value = convert_price_to_idr(symbol, latest["close"], usd_idr_rate)
+        conversion_status = "available"
+    except (ValueError, MarketDataError):
+        conversion_status = "USD/IDR conversion feed unavailable"
+
+    prediction = await asyncio.to_thread(
+        generate_forex_prediction,
+        symbol,
+        strategy,
+        timeframe,
+        market["bars"],
+        usd_idr_rate,
+    )
+
+    return {
+        **market,
+        "native_price": latest["close"],
+        "usd_idr_rate": round(usd_idr_rate, 2) if usd_idr_rate is not None else None,
+        "idr_value_per_base": round(idr_value, 4) if idr_value is not None else None,
+        "idr_conversion_status": conversion_status,
+        "server_time": datetime.now(timezone.utc).isoformat(),
+        "prediction": prediction,
+    }
+
+
+@app.websocket("/ws/forex/{instrument}")
+async def websocket_forex_market(websocket: WebSocket, instrument: str):
+    strategy = websocket.query_params.get("strategy", "scalping")
+    timeframe = websocket.query_params.get("timeframe", "5m")
+    await websocket.accept()
+    try:
+        while True:
+            try:
+                payload = await get_forex_market(instrument, strategy, timeframe)
+            except HTTPException as exc:
+                await websocket.send_text(
+                    json.dumps({"status": "error", "detail": exc.detail})
+                )
+                await websocket.close(code=1008)
+                return
+
+            await websocket.send_text(json.dumps(serialize(payload)))
+            await asyncio.sleep(1)
+    except WebSocketDisconnect:
+        return
 
 
 @app.websocket("/ws")

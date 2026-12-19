@@ -15,8 +15,8 @@ import {
 import { CoinLogo } from './CoinIcons';
 
 const DECISION_STYLES = {
-  BUY: 'bg-[#0F6B50] text-[#F1EEE7] border-[#159A74]',
-  HOLD: 'bg-[#C6A15B]/20 text-[#C6A15B] border-[#C6A15B]',
+  BUY: 'bg-[#0F6B50] text-[#F8FAFC] border-[#159A74]',
+  HOLD: 'bg-[#0066FF]/20 text-[#38BDF8] border-[#0066FF]/70',
   SELL: 'bg-rose-950/70 text-rose-300 border-rose-700/70',
 };
 
@@ -31,30 +31,30 @@ const PredictionCard = ({ title, timeframe, modelBadge, coin = 'ETH' }) => {
 
   if (!data) {
     return (
-      <div className="bg-[#192231] p-5 rounded-2xl border border-[#393329] animate-pulse h-64 flex flex-col justify-between">
+      <div className="bg-[#102040] p-5 rounded-2xl border border-[#1E355E] animate-pulse h-64 flex flex-col justify-between">
         <div className="space-y-3">
-          <div className="h-4 bg-[#111827] w-1/2 rounded"></div>
-          <div className="h-7 bg-[#111827] w-2/3 rounded"></div>
+          <div className="h-4 bg-[#0A162E] w-1/2 rounded"></div>
+          <div className="h-7 bg-[#0A162E] w-2/3 rounded"></div>
         </div>
-        <div className="h-16 bg-[#111827] w-full rounded-xl"></div>
+        <div className="h-16 bg-[#0A162E] w-full rounded-xl"></div>
       </div>
     );
   }
 
   if (data.prediction_blocked || data?.data_validation?.valid === false) {
     return (
-      <div className="bg-[#192231] p-5 rounded-2xl border border-[#393329] flex flex-col justify-between">
+      <div className="bg-[#102040] p-5 rounded-2xl border border-[#1E355E] flex flex-col justify-between">
         <div>
           <div className="flex justify-between items-center mb-3">
-            <h3 className="text-[#F1EEE7] font-semibold text-sm flex items-center gap-2">
+            <h3 className="text-[#F8FAFC] font-semibold text-sm flex items-center gap-2">
               <CoinLogo coin={coin} size={18} /> {title}
             </h3>
             <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-rose-950/60 text-rose-300 border border-rose-700/60">
               DITANGGUHKAN
             </span>
           </div>
-          <div className="p-3 rounded-xl bg-[#0B0D10] border border-[#393329] text-xs text-[#9299A5] flex items-start gap-2">
-            <AlertOctagon size={15} className="text-[#C6A15B] shrink-0 mt-0.5" />
+          <div className="p-3 rounded-xl bg-[#050B18] border border-[#1E355E] text-xs text-[#94A3B8] flex items-start gap-2">
+            <AlertOctagon size={15} className="text-[#38BDF8] shrink-0 mt-0.5" />
             <span>
               {data.reason ||
                 data?.data_validation?.reason ||
@@ -133,57 +133,57 @@ const PredictionCard = ({ title, timeframe, modelBadge, coin = 'ETH' }) => {
     typeof data?.risk_reward_ratio === 'number' ? data.risk_reward_ratio.toFixed(2) : null;
 
   return (
-    <div className="bg-[#192231] p-4 rounded-2xl border border-[#393329] hover:border-[#C6A15B]/80 transition-all flex flex-col justify-between shadow-lg">
+    <div className="bg-[#102040] p-4 rounded-2xl border border-[#1E355E] hover:border-[#0066FF]/80 transition-all flex flex-col justify-between shadow-lg">
       <div>
         {/* Baris 1: Icon Koin, Judul Horizon & Siklus Jam */}
         <div className="flex justify-between items-center gap-2 mb-1.5">
-          <h3 className="text-[#F1EEE7] font-bold text-sm flex items-center gap-2">
+          <h3 className="text-[#F8FAFC] font-bold text-sm flex items-center gap-2">
             <CoinLogo coin={coin} size={20} className="shrink-0" />
             <span>{title}</span>
           </h3>
-          <span className="text-[10px] font-mono text-[#C6A15B] bg-[#111827] px-2 py-0.5 rounded border border-[#393329]">
+          <span className="text-[10px] font-mono text-[#38BDF8] bg-[#0A162E] px-2 py-0.5 rounded border border-[#1E355E]">
             {cycleLabel}
           </span>
         </div>
 
         {/* Baris 2: Nama Model & Versi */}
-        <div className="flex items-center justify-between gap-1.5 text-[11px] text-[#9299A5] mb-2.5">
+        <div className="flex items-center justify-between gap-1.5 text-[11px] text-[#94A3B8] mb-2.5">
           <span className="flex items-center gap-1.5 truncate">
-            <Cpu size={12} className="text-[#C6A15B] shrink-0" />
+            <Cpu size={12} className="text-[#38BDF8] shrink-0" />
             <span className="truncate">{modelBadge || data.model}</span>
           </span>
-          <span className="text-[9.5px] font-mono text-[#9299A5] bg-[#0B0D10] px-1.5 py-0.5 rounded border border-[#393329] shrink-0">
+          <span className="text-[9.5px] font-mono text-[#94A3B8] bg-[#050B18] px-1.5 py-0.5 rounded border border-[#1E355E] shrink-0">
             v{data.model_version || '2.0.0'}
           </span>
         </div>
 
         {/* Baris 3: Informasi Start Prediksi -> Target Prediksi */}
-        <div className="bg-[#111827] px-3 py-2 rounded-xl border border-[#393329] mb-2.5 flex items-center justify-between text-[11px]">
+        <div className="bg-[#0A162E] px-3 py-2 rounded-xl border border-[#1E355E] mb-2.5 flex items-center justify-between text-[11px]">
           <div>
-            <span className="text-[#9299A5] block text-[9.5px]">Start Prediksi</span>
-            <span className="text-[#F1EEE7] font-mono font-semibold flex items-center gap-1 mt-0.5">
-              <Calendar size={11} className="text-[#C6A15B]" />
+            <span className="text-[#94A3B8] block text-[9.5px]">Start Prediksi</span>
+            <span className="text-[#F8FAFC] font-mono font-semibold flex items-center gap-1 mt-0.5">
+              <Calendar size={11} className="text-[#38BDF8]" />
               {startDateStr}
             </span>
           </div>
 
-          <ArrowRight size={13} className="text-[#C6A15B] shrink-0 mx-1" />
+          <ArrowRight size={13} className="text-[#38BDF8] shrink-0 mx-1" />
 
           <div className="text-right">
-            <span className="text-[#9299A5] block text-[9.5px]">
+            <span className="text-[#94A3B8] block text-[9.5px]">
               Target (+{horizonDays} Hari)
             </span>
-            <span className="text-[#C6A15B] font-mono font-bold block mt-0.5">
+            <span className="text-[#38BDF8] font-mono font-bold block mt-0.5">
               {targetDateStr}
             </span>
           </div>
         </div>
 
         {/* Baris 4: Harga Prediksi Close & Prediction Interval (Uncertainty) */}
-        <div className="bg-[#0B0D10] p-3.5 rounded-xl border border-[#393329]">
-          <div className="flex items-center justify-between text-xs text-[#9299A5] mb-1">
+        <div className="bg-[#050B18] p-3.5 rounded-xl border border-[#1E355E]">
+          <div className="flex items-center justify-between text-xs text-[#94A3B8] mb-1">
             <span className="flex items-center gap-1">
-              <CandlestickChart size={13} className="text-[#C6A15B]" /> Prediksi Close
+              <CandlestickChart size={13} className="text-[#38BDF8]" /> Prediksi Close
             </span>
             <span
               className={`font-bold flex items-center gap-1 ${
@@ -195,14 +195,14 @@ const PredictionCard = ({ title, timeframe, modelBadge, coin = 'ETH' }) => {
               {changePercent}%
             </span>
           </div>
-          <div className="text-xl sm:text-2xl font-bold text-[#F1EEE7] font-mono tabular-nums">
+          <div className="text-xl sm:text-2xl font-bold text-[#F8FAFC] font-mono tabular-nums">
             Rp {priceFormatted}
           </div>
 
           {hasInterval && (
-            <div className="mt-2 pt-2 border-t border-[#393329]/70 flex flex-wrap items-center justify-between gap-1 text-[10px] font-mono">
-              <span className="text-[#9299A5] shrink-0">Interval 80%:</span>
-              <span className="text-[#F1EEE7] tabular-nums">
+            <div className="mt-2 pt-2 border-t border-[#1E355E]/70 flex flex-wrap items-center justify-between gap-1 text-[10px] font-mono">
+              <span className="text-[#94A3B8] shrink-0">Interval 80%:</span>
+              <span className="text-[#F8FAFC] tabular-nums">
                 {formatFullIdr(data.lower_bound)} – {formatFullIdr(data.upper_bound)}
               </span>
             </div>
@@ -211,20 +211,20 @@ const PredictionCard = ({ title, timeframe, modelBadge, coin = 'ETH' }) => {
 
         {/* Baris 5: Acuan Auto Buy & Auto Sell */}
         <div className="mt-2.5 grid grid-cols-2 gap-2">
-          <div className="bg-[#111827] border border-[#393329] rounded-xl p-2.5">
-            <div className="text-[10px] text-[#C6A15B] font-semibold flex items-center gap-1">
-              <ArrowDownCircle size={11} className="text-[#C6A15B]" /> Auto Buy
+          <div className="bg-[#0A162E] border border-[#1E355E] rounded-xl p-2.5">
+            <div className="text-[10px] text-[#38BDF8] font-semibold flex items-center gap-1">
+              <ArrowDownCircle size={11} className="text-[#38BDF8]" /> Auto Buy
             </div>
-            <div className="text-xs font-bold text-[#F1EEE7] font-mono mt-0.5">
+            <div className="text-xs font-bold text-[#F8FAFC] font-mono mt-0.5">
               {formatFullIdr(data.auto_buy_price)}
             </div>
           </div>
 
-          <div className="bg-[#111827] border border-[#0F6B50] rounded-xl p-2.5">
+          <div className="bg-[#0A162E] border border-[#0F6B50] rounded-xl p-2.5">
             <div className="text-[10px] text-[#22c55e] font-semibold flex items-center gap-1">
               <ArrowUpCircle size={11} className="text-[#22c55e]" /> Auto Sell
             </div>
-            <div className="text-xs font-bold text-[#F1EEE7] font-mono mt-0.5">
+            <div className="text-xs font-bold text-[#F8FAFC] font-mono mt-0.5">
               {formatFullIdr(data.auto_sell_price)}
             </div>
           </div>
@@ -232,10 +232,10 @@ const PredictionCard = ({ title, timeframe, modelBadge, coin = 'ETH' }) => {
       </div>
 
       {/* Baris 6: Signal Strength (Skor Keputusan BUY/HOLD/SELL) & Risk Info */}
-      <div className="mt-3.5 pt-3 border-t border-[#393329]">
+      <div className="mt-3.5 pt-3 border-t border-[#1E355E]">
         <div className="flex items-center justify-between mb-1.5">
-          <span className="text-[11px] text-[#9299A5] flex items-center gap-1">
-            <ShieldCheck size={12} className="text-[#C6A15B]" />
+          <span className="text-[11px] text-[#94A3B8] flex items-center gap-1">
+            <ShieldCheck size={12} className="text-[#38BDF8]" />
             Signal Strength:
           </span>
           <span className={`px-2 py-0.5 rounded text-[11px] font-bold border ${badgeStyle}`}>
@@ -243,32 +243,32 @@ const PredictionCard = ({ title, timeframe, modelBadge, coin = 'ETH' }) => {
           </span>
         </div>
 
-        <div className="w-full h-2 bg-[#0B0D10] border border-[#393329] rounded-full overflow-hidden flex my-1.5">
+        <div className="w-full h-2 bg-[#050B18] border border-[#1E355E] rounded-full overflow-hidden flex my-1.5">
           <div style={{ width: `${buyScore}%` }} className="bg-[#0F6B50] h-full" />
-          <div style={{ width: `${holdScore}%` }} className="bg-[#C6A15B] h-full" />
+          <div style={{ width: `${holdScore}%` }} className="bg-[#0066FF] h-full" />
           <div style={{ width: `${sellScore}%` }} className="bg-rose-600 h-full" />
         </div>
 
         <div className="flex justify-between text-[10.5px] font-mono">
           <span className="text-[#22c55e]">Buy {buyScore}%</span>
-          <span className="text-[#C6A15B]">Hold {holdScore}%</span>
+          <span className="text-[#38BDF8]">Hold {holdScore}%</span>
           <span className="text-[#f87171]">Sell {sellScore}%</span>
         </div>
 
         {(netReturn !== null || rrRatio !== null) && (
-          <div className="mt-2 pt-2 border-t border-[#393329]/60 flex items-center justify-between text-[10px] font-mono text-[#9299A5]">
+          <div className="mt-2 pt-2 border-t border-[#1E355E]/60 flex items-center justify-between text-[10px] font-mono text-[#94A3B8]">
             <span>
-              Net Return: <b className="text-[#F1EEE7]">{netReturn}%</b>
+              Net Return: <b className="text-[#F8FAFC]">{netReturn}%</b>
             </span>
             <span>
-              R/R: <b className="text-[#C6A15B]">{rrRatio}x</b>
+              R/R: <b className="text-[#38BDF8]">{rrRatio}x</b>
             </span>
           </div>
         )}
 
-        <div className="mt-1.5 flex items-center justify-between text-[10px] text-[#9299A5]">
+        <div className="mt-1.5 flex items-center justify-between text-[10px] text-[#94A3B8]">
           <span>Reset Siklus:</span>
-          <span className="text-[#F1EEE7] font-mono font-semibold">
+          <span className="text-[#F8FAFC] font-mono font-semibold">
             {nextResetStr}, 00:00 WIB
           </span>
         </div>

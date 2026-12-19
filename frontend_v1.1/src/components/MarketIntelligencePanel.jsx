@@ -54,20 +54,20 @@ const MarketIntelligencePanel = ({ coin = 'ETH' }) => {
   const regime = drift?.market_regime || {};
 
   return (
-    <div className="bg-[#111827] p-3.5 sm:p-5 rounded-2xl border border-[#393329] shadow-lg">
+    <div className="bg-[#0A162E] p-3.5 sm:p-5 rounded-2xl border border-[#1E355E] shadow-lg">
       {/* Header & Tabs */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pb-4 border-b border-[#393329] mb-4 sm:mb-5">
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pb-4 border-b border-[#1E355E] mb-4 sm:mb-5">
         <div className="min-w-0">
-          <h2 className="text-sm sm:text-base md:text-lg font-bold text-[#F1EEE7] flex items-center gap-2 leading-snug">
-            <Cpu className="text-[#C6A15B] shrink-0" size={18} />
+          <h2 className="text-sm sm:text-base md:text-lg font-bold text-[#F8FAFC] flex items-center gap-2 leading-snug">
+            <Cpu className="text-[#38BDF8] shrink-0" size={18} />
             <span>Market Intelligence, Walk-Forward &amp; Drift Monitoring ({coinKey}/IDR)</span>
           </h2>
-          <p className="text-[11px] sm:text-xs text-[#9299A5] mt-0.5">
+          <p className="text-[11px] sm:text-xs text-[#94A3B8] mt-0.5">
             Evaluasi out-of-sample terhadap Naive Baseline, interval ketidakpastian 80%, biaya transaksi, dan deteksi pergeseran pasar (PSI &amp; KS Test).
           </p>
         </div>
 
-        <div className="flex overflow-x-auto no-scrollbar max-w-full w-full lg:w-auto bg-[#0B0D10] p-1 rounded-xl border border-[#393329] gap-1 shrink-0">
+        <div className="flex overflow-x-auto no-scrollbar max-w-full w-full lg:w-auto bg-[#050B18] p-1 rounded-xl border border-[#1E355E] gap-1 shrink-0">
           {TABS.map((t) => {
             const Icon = t.icon;
             const active = activeTab === t.id;
@@ -78,8 +78,8 @@ const MarketIntelligencePanel = ({ coin = 'ETH' }) => {
                 onClick={() => setActiveTab(t.id)}
                 className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[11px] sm:text-xs font-bold transition-all whitespace-nowrap shrink-0 ${
                   active
-                    ? 'bg-[#C6A15B] text-[#0B0D10] shadow-sm'
-                    : 'text-[#9299A5] hover:text-[#F1EEE7] hover:bg-[#192231]'
+                    ? 'bg-[#0066FF] text-white shadow-sm'
+                    : 'text-[#94A3B8] hover:text-[#F8FAFC] hover:bg-[#102040]'
                 }`}
               >
                 <Icon size={13} />
@@ -94,7 +94,7 @@ const MarketIntelligencePanel = ({ coin = 'ETH' }) => {
       {activeTab === 'benchmark' && (
         <div className="space-y-4">
           <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center justify-between gap-2.5 sm:gap-3">
-            <div className="flex overflow-x-auto no-scrollbar max-w-full bg-[#0B0D10] p-1 rounded-xl border border-[#393329] gap-1">
+            <div className="flex overflow-x-auto no-scrollbar max-w-full bg-[#050B18] p-1 rounded-xl border border-[#1E355E] gap-1">
               {['1d', '3d', '7d', '30d'].map((tf) => (
                 <button
                   key={tf}
@@ -102,8 +102,8 @@ const MarketIntelligencePanel = ({ coin = 'ETH' }) => {
                   onClick={() => setSelectedTf(tf)}
                   className={`px-3 py-1 rounded-lg text-[11px] sm:text-xs font-bold transition-all whitespace-nowrap shrink-0 ${
                     selectedTf === tf
-                      ? 'bg-[#C6A15B] text-[#0B0D10]'
-                      : 'text-[#9299A5] hover:text-[#F1EEE7]'
+                      ? 'bg-[#0066FF] text-white'
+                      : 'text-[#94A3B8] hover:text-[#F8FAFC]'
                   }`}
                 >
                   Horizon {tf.toUpperCase()}
@@ -112,18 +112,18 @@ const MarketIntelligencePanel = ({ coin = 'ETH' }) => {
             </div>
 
             {activeReg && (
-              <div className="flex flex-wrap items-center gap-2 text-xs bg-[#192231] px-3 py-1.5 rounded-xl border border-[#393329]">
-                <span className="text-[#9299A5]">Registry:</span>
+              <div className="flex flex-wrap items-center gap-2 text-xs bg-[#102040] px-3 py-1.5 rounded-xl border border-[#1E355E]">
+                <span className="text-[#94A3B8]">Registry:</span>
                 <span
                   className={`px-2 py-0.5 rounded font-bold text-[10.5px] ${
                     activeReg.beats_baseline
-                      ? 'bg-[#0F6B50] text-[#F1EEE7]'
-                      : 'bg-[#C6A15B]/20 text-[#C6A15B]'
+                      ? 'bg-[#0F6B50] text-[#F8FAFC]'
+                      : 'bg-[#0066FF]/20 text-[#38BDF8]'
                   }`}
                 >
                   {activeReg.status?.toUpperCase()} (v{activeReg.model_version})
                 </span>
-                <span className="text-[11px] text-[#9299A5]">
+                <span className="text-[11px] text-[#94A3B8]">
                   {activeReg.beats_baseline ? '• Mengungguli Baseline' : '• Mode Challenger'}
                 </span>
               </div>
@@ -131,11 +131,11 @@ const MarketIntelligencePanel = ({ coin = 'ETH' }) => {
           </div>
 
           {perfLoading ? (
-            <div className="h-44 flex items-center justify-center text-[#9299A5] text-xs animate-pulse">
+            <div className="h-44 flex items-center justify-center text-[#94A3B8] text-xs animate-pulse">
               Memuat hasil walk-forward backtesting...
             </div>
           ) : filteredMetrics.length === 0 ? (
-            <div className="p-6 text-center text-xs text-[#9299A5] bg-[#0B0D10] rounded-xl border border-[#393329]">
+            <div className="p-6 text-center text-xs text-[#94A3B8] bg-[#050B18] rounded-xl border border-[#1E355E]">
               Hasil walk-forward backtesting sedang diproses oleh worker untuk horizon {selectedTf.toUpperCase()}.
             </div>
           ) : (
@@ -148,18 +148,18 @@ const MarketIntelligencePanel = ({ coin = 'ETH' }) => {
                     className={`p-3.5 rounded-xl border ${
                       !m.is_baseline && i === 0
                         ? 'bg-[#0F6B50]/15 border-[#159A74]/60'
-                        : 'bg-[#0B0D10] border-[#393329]'
+                        : 'bg-[#050B18] border-[#1E355E]'
                     }`}
                   >
                     <div className="flex items-start justify-between gap-2 mb-2">
-                      <span className="text-xs font-bold text-[#F1EEE7] leading-snug">
+                      <span className="text-xs font-bold text-[#F8FAFC] leading-snug">
                         {m.model_name}
                       </span>
                       <span
                         className={`px-2 py-0.5 rounded text-[9.5px] font-bold shrink-0 ${
                           m.is_baseline
-                            ? 'bg-[#192231] text-[#9299A5] border border-[#393329]'
-                            : 'bg-[#C6A15B]/20 text-[#C6A15B] border border-[#C6A15B]/40'
+                            ? 'bg-[#102040] text-[#94A3B8] border border-[#1E355E]'
+                            : 'bg-[#0066FF]/20 text-[#38BDF8] border border-[#0066FF]/40'
                         }`}
                       >
                         {m.is_baseline ? 'BASELINE' : 'ML / HYBRID'}
@@ -167,21 +167,21 @@ const MarketIntelligencePanel = ({ coin = 'ETH' }) => {
                     </div>
                     <div className="grid grid-cols-2 gap-2 text-[11px] font-mono">
                       <div>
-                        <span className="text-[10px] text-[#9299A5] font-sans block">WF RMSE</span>
-                        <span className="text-[#C6A15B] font-semibold">{formatIdr(m.wf_rmse)}</span>
+                        <span className="text-[10px] text-[#94A3B8] font-sans block">WF RMSE</span>
+                        <span className="text-[#38BDF8] font-semibold">{formatIdr(m.wf_rmse)}</span>
                       </div>
                       <div>
-                        <span className="text-[10px] text-[#9299A5] font-sans block">WF MAE</span>
-                        <span className="text-[#F1EEE7]">{formatIdr(m.wf_mae)}</span>
+                        <span className="text-[10px] text-[#94A3B8] font-sans block">WF MAE</span>
+                        <span className="text-[#F8FAFC]">{formatIdr(m.wf_mae)}</span>
                       </div>
                       <div>
-                        <span className="text-[10px] text-[#9299A5] font-sans block">sMAPE</span>
-                        <span className="text-[#F1EEE7]">{Number(m.wf_smape || 0).toFixed(2)}%</span>
+                        <span className="text-[10px] text-[#94A3B8] font-sans block">sMAPE</span>
+                        <span className="text-[#F8FAFC]">{Number(m.wf_smape || 0).toFixed(2)}%</span>
                       </div>
                       <div>
-                        <span className="text-[10px] text-[#9299A5] font-sans block">Dir. Acc / Cov.</span>
+                        <span className="text-[10px] text-[#94A3B8] font-sans block">Dir. Acc / Cov.</span>
                         <span className="text-[#22c55e]">{Number(m.wf_dir_acc || 0).toFixed(1)}%</span>
-                        <span className="text-[#9299A5]"> / {Number(m.interval_coverage || 0).toFixed(1)}%</span>
+                        <span className="text-[#94A3B8]"> / {Number(m.interval_coverage || 0).toFixed(1)}%</span>
                       </div>
                     </div>
                   </div>
@@ -189,9 +189,9 @@ const MarketIntelligencePanel = ({ coin = 'ETH' }) => {
               </div>
 
               {/* DESKTOP TABLE (md+) */}
-              <div className="hidden md:block overflow-x-auto bg-[#0B0D10] rounded-xl border border-[#393329]">
-                <table className="w-full text-left text-xs text-[#F1EEE7]">
-                  <thead className="bg-[#192231] text-[#C6A15B] uppercase font-semibold border-b border-[#393329]">
+              <div className="hidden md:block overflow-x-auto bg-[#050B18] rounded-xl border border-[#1E355E]">
+                <table className="w-full text-left text-xs text-[#F8FAFC]">
+                  <thead className="bg-[#102040] text-[#38BDF8] uppercase font-semibold border-b border-[#1E355E]">
                     <tr>
                       <th className="px-4 py-3">Model / Benchmark</th>
                       <th className="px-4 py-3">Tipe</th>
@@ -202,31 +202,31 @@ const MarketIntelligencePanel = ({ coin = 'ETH' }) => {
                       <th className="px-4 py-3">Interval Coverage</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-[#393329]/70">
+                  <tbody className="divide-y divide-[#1E355E]/70">
                     {filteredMetrics.map((m, i) => (
                       <tr
                         key={m.id || i}
                         className={
                           !m.is_baseline && i === 0
                             ? 'bg-[#0F6B50]/15'
-                            : 'hover:bg-[#192231]/60'
+                            : 'hover:bg-[#102040]/60'
                         }
                       >
-                        <td className="px-4 py-3 font-semibold text-[#F1EEE7]">
+                        <td className="px-4 py-3 font-semibold text-[#F8FAFC]">
                           {m.model_name}
                         </td>
                         <td className="px-4 py-3">
                           <span
                             className={`px-2 py-0.5 rounded text-[10px] font-bold ${
                               m.is_baseline
-                                ? 'bg-[#192231] text-[#9299A5] border border-[#393329]'
-                                : 'bg-[#C6A15B]/20 text-[#C6A15B] border border-[#C6A15B]/40'
+                                ? 'bg-[#102040] text-[#94A3B8] border border-[#1E355E]'
+                                : 'bg-[#0066FF]/20 text-[#38BDF8] border border-[#0066FF]/40'
                             }`}
                           >
                             {m.is_baseline ? 'BASELINE' : 'ML / HYBRID'}
                           </span>
                         </td>
-                        <td className="px-4 py-3 font-mono text-[#C6A15B]">
+                        <td className="px-4 py-3 font-mono text-[#38BDF8]">
                           {formatIdr(m.wf_rmse)}
                         </td>
                         <td className="px-4 py-3 font-mono">{formatIdr(m.wf_mae)}</td>
@@ -253,43 +253,43 @@ const MarketIntelligencePanel = ({ coin = 'ETH' }) => {
           {predsList.map(({ tf, title, data }) => (
             <div
               key={tf}
-              className="bg-[#192231] p-4 rounded-xl border border-[#393329] space-y-2.5"
+              className="bg-[#102040] p-4 rounded-xl border border-[#1E355E] space-y-2.5"
             >
               <div className="flex items-center justify-between">
-                <span className="text-xs font-bold text-[#F1EEE7]">{title}</span>
-                <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-[#0B0D10] text-[#C6A15B] border border-[#393329]">
+                <span className="text-xs font-bold text-[#F8FAFC]">{title}</span>
+                <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-[#050B18] text-[#38BDF8] border border-[#1E355E]">
                   {data?.volatility_regime || regime?.volatility_regime || 'MEDIUM'} VOL
                 </span>
               </div>
 
-              <div className="bg-[#0B0D10] p-3 rounded-lg border border-[#393329] text-[11px] font-mono space-y-1.5">
+              <div className="bg-[#050B18] p-3 rounded-lg border border-[#1E355E] text-[11px] font-mono space-y-1.5">
                 <div className="flex justify-between">
-                  <span className="text-[#9299A5]">Upper Bound:</span>
+                  <span className="text-[#94A3B8]">Upper Bound:</span>
                   <span className="text-[#22c55e]">{formatIdr(data?.upper_bound)}</span>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-[#9299A5]">Point Forecast:</span>
-                  <span className="text-[#C6A15B] font-bold">{formatIdr(data?.predicted_price)}</span>
+                  <span className="text-[#94A3B8]">Point Forecast:</span>
+                  <span className="text-[#38BDF8] font-bold">{formatIdr(data?.predicted_price)}</span>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-[#9299A5]">Lower Bound:</span>
+                  <span className="text-[#94A3B8]">Lower Bound:</span>
                   <span className="text-rose-400">{formatIdr(data?.lower_bound)}</span>
                 </div>
               </div>
 
               <div className="text-[11px] font-mono space-y-1 pt-1">
                 <div className="flex justify-between">
-                  <span className="text-[#9299A5]">Uncertainty (±):</span>
-                  <span className="text-[#F1EEE7]">
+                  <span className="text-[#94A3B8]">Uncertainty (±):</span>
+                  <span className="text-[#F8FAFC]">
                     {data?.uncertainty_pct != null ? `${Number(data.uncertainty_pct).toFixed(2)}%` : '-'}
                   </span>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-[#9299A5]">Est. Fee + Slippage:</span>
-                  <span className="text-[#9299A5]">0.45%</span>
+                  <span className="text-[#94A3B8]">Est. Fee + Slippage:</span>
+                  <span className="text-[#94A3B8]">0.45%</span>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-[#9299A5]">Net Expected Return:</span>
+                  <span className="text-[#94A3B8]">Net Expected Return:</span>
                   <span
                     className={
                       Number(data?.net_expected_return_pct || 0) >= 0
@@ -303,8 +303,8 @@ const MarketIntelligencePanel = ({ coin = 'ETH' }) => {
                   </span>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-[#9299A5]">Risk / Reward Ratio:</span>
-                  <span className="text-[#C6A15B] font-bold">
+                  <span className="text-[#94A3B8]">Risk / Reward Ratio:</span>
+                  <span className="text-[#38BDF8] font-bold">
                     {data?.risk_reward_ratio != null ? `${Number(data.risk_reward_ratio).toFixed(2)}x` : '-'}
                   </span>
                 </div>
@@ -318,42 +318,42 @@ const MarketIntelligencePanel = ({ coin = 'ETH' }) => {
       {activeTab === 'drift' && (
         <div className="space-y-4">
           {driftLoading ? (
-            <div className="h-36 flex items-center justify-center text-[#9299A5] text-xs animate-pulse">
+            <div className="h-36 flex items-center justify-center text-[#94A3B8] text-xs animate-pulse">
               Menganalisis PSI, KS Test &amp; Concept Drift...
             </div>
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-              <div className="bg-[#192231] p-4 rounded-xl border border-[#393329]">
-                <div className="text-xs text-[#9299A5] mb-1">Data Drift Status (PSI &amp; KS)</div>
+              <div className="bg-[#102040] p-4 rounded-xl border border-[#1E355E]">
+                <div className="text-xs text-[#94A3B8] mb-1">Data Drift Status (PSI &amp; KS)</div>
                 <div className="flex items-center gap-2 mt-1">
                   {dataDrift.severity === 'NORMAL' ? (
                     <CheckCircle2 size={18} className="text-[#22c55e]" />
                   ) : (
-                    <AlertTriangle size={18} className="text-[#C6A15B]" />
+                    <AlertTriangle size={18} className="text-[#38BDF8]" />
                   )}
-                  <span className="text-lg font-bold text-[#F1EEE7]">
+                  <span className="text-lg font-bold text-[#F8FAFC]">
                     {dataDrift.severity || 'NORMAL'}
                   </span>
                 </div>
-                <div className="text-xs font-mono text-[#9299A5] mt-2 space-y-1">
+                <div className="text-xs font-mono text-[#94A3B8] mt-2 space-y-1">
                   <div>
-                    Avg PSI: <b className="text-[#C6A15B]">{Number(dataDrift.avg_psi || 0).toFixed(4)}</b>
+                    Avg PSI: <b className="text-[#38BDF8]">{Number(dataDrift.avg_psi || 0).toFixed(4)}</b>
                   </div>
                   <div>
-                    Max KS Stat: <b className="text-[#F1EEE7]">{Number(dataDrift.max_ks || 0).toFixed(4)}</b>
+                    Max KS Stat: <b className="text-[#F8FAFC]">{Number(dataDrift.max_ks || 0).toFixed(4)}</b>
                   </div>
                 </div>
               </div>
 
-              <div className="bg-[#192231] p-4 rounded-xl border border-[#393329]">
-                <div className="text-xs text-[#9299A5] mb-1">Concept Drift &amp; Rolling Error</div>
-                <div className="text-lg font-bold text-[#F1EEE7] mt-1">
+              <div className="bg-[#102040] p-4 rounded-xl border border-[#1E355E]">
+                <div className="text-xs text-[#94A3B8] mb-1">Concept Drift &amp; Rolling Error</div>
+                <div className="text-lg font-bold text-[#F8FAFC] mt-1">
                   {conceptDrift.severity || 'NORMAL'}
                 </div>
-                <div className="text-xs font-mono text-[#9299A5] mt-2 space-y-1">
+                <div className="text-xs font-mono text-[#94A3B8] mt-2 space-y-1">
                   <div>
                     Rolling MAPE (1d):{' '}
-                    <b className="text-[#C6A15B]">
+                    <b className="text-[#38BDF8]">
                       {Number(conceptDrift.rolling_error_pct || 0).toFixed(2)}%
                     </b>
                   </div>
@@ -366,17 +366,17 @@ const MarketIntelligencePanel = ({ coin = 'ETH' }) => {
                 </div>
               </div>
 
-              <div className="bg-[#192231] p-4 rounded-xl border border-[#393329]">
-                <div className="text-xs text-[#9299A5] mb-1">Market Regime Terkini</div>
-                <div className="text-lg font-bold text-[#C6A15B] mt-1">
+              <div className="bg-[#102040] p-4 rounded-xl border border-[#1E355E]">
+                <div className="text-xs text-[#94A3B8] mb-1">Market Regime Terkini</div>
+                <div className="text-lg font-bold text-[#38BDF8] mt-1">
                   {regime.market_trend || 'SIDEWAYS'} ({regime.volatility_regime || 'MEDIUM'})
                 </div>
-                <div className="text-xs font-mono text-[#9299A5] mt-2 space-y-1">
+                <div className="text-xs font-mono text-[#94A3B8] mt-2 space-y-1">
                   <div>
-                    ATR Harian: <b className="text-[#F1EEE7]">{Number(regime.atr_pct || 0).toFixed(2)}%</b>
+                    ATR Harian: <b className="text-[#F8FAFC]">{Number(regime.atr_pct || 0).toFixed(2)}%</b>
                   </div>
                   <div>
-                    RSI (14): <b className="text-[#F1EEE7]">{Number(regime.rsi_14 || 50).toFixed(1)}</b>
+                    RSI (14): <b className="text-[#F8FAFC]">{Number(regime.rsi_14 || 50).toFixed(1)}</b>
                   </div>
                 </div>
               </div>

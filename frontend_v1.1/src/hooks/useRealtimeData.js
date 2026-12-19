@@ -3,7 +3,10 @@ import { useEffect, useState } from 'react';
 const resolveApiUrl = () => {
   if (import.meta.env.VITE_API_URL) return import.meta.env.VITE_API_URL;
   if (typeof window !== 'undefined') {
-    return `${window.location.protocol}//${window.location.hostname}:8000`;
+    if (window.location.port === '5173') {
+      return `${window.location.protocol}//${window.location.hostname}:8000`;
+    }
+    return window.location.origin;
   }
   return 'http://localhost:8000';
 };
@@ -16,7 +19,8 @@ const resolveWsUrl = () => {
   }
   if (typeof window !== 'undefined') {
     const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-    return `${proto}//${window.location.hostname}:8000/ws`;
+    const port = window.location.port === '5173' ? ':8000' : '';
+    return `${proto}//${window.location.hostname}${port}/ws`;
   }
   return 'ws://localhost:8000/ws';
 };

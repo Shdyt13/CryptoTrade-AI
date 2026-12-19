@@ -29,6 +29,8 @@
 9. [Cara Menjalankan (Docker Compose)](#-cara-menjalankan-docker-compose)
 10. [Pengujian (Unit Tests)](#-pengujian-unit-tests)
 11. [Disclaimer](#-disclaimer)
+12. [Dokumentasi Perubahan & Upgrade](dokumentasi/RIWAYAT_PERUBAHAN_DAN_UPGRADE.md)
+13. [Catatan Diagnosa Feed Forex](dokumentasi/DIAGNOSA_FEED_FOREX.md)
 
 ---
 

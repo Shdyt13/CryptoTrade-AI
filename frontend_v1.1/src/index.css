@@ -5,17 +5,147 @@
 @layer base {
   html {
     scroll-behavior: smooth;
-    background-color: #0B0D10;
-    color: #F1EEE7;
+    background-color: #050B18;
+    color: #F8FAFC;
+    transition: background-color 0.25s ease, color 0.25s ease;
   }
 
   body {
-    background-color: #0B0D10;
-    color: #F1EEE7;
+    background-color: #050B18;
+    color: #F8FAFC;
     overflow-x: clip;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
+    transition: background-color 0.25s ease, color 0.25s ease;
   }
+
+  html.theme-light,
+  html.theme-light body {
+    background-color: #F1F5FB;
+    color: #021B54;
+  }
+}
+
+/* ==========================================================================
+   Gendigital.id Light Mode Overrides (html.theme-light)
+   Memetakan seluruh permukaan Dark Navy -> Clean White / Ice Slate
+   dengan teks Deep Midnight Navy (#021B54) & aksen Electric Blue (#0066FF)
+   ========================================================================== */
+
+html.theme-light .bg-\[\#050B18\] {
+  background-color: #F1F5FB !important;
+}
+html.theme-light .bg-\[\#050B18\]\/65,
+html.theme-light .bg-\[\#050B18\]\/70,
+html.theme-light .bg-\[\#050B18\]\/75,
+html.theme-light .bg-\[\#050B18\]\/80 {
+  background-color: rgba(241, 245, 251, 0.92) !important;
+}
+html.theme-light .bg-\[\#050B18\]\/50,
+html.theme-light .bg-\[\#050B18\]\/60 {
+  background-color: rgba(241, 245, 251, 0.78) !important;
+}
+
+html.theme-light .bg-\[\#0A162E\] {
+  background-color: #FFFFFF !important;
+}
+html.theme-light .bg-\[\#0A162E\]\/90,
+html.theme-light .bg-\[\#0A162E\]\/95,
+html.theme-light .bg-\[\#0A162E\]\/98 {
+  background-color: rgba(255, 255, 255, 0.96) !important;
+}
+html.theme-light .bg-\[\#0A162E\]\/80 {
+  background-color: rgba(255, 255, 255, 0.88) !important;
+}
+
+html.theme-light .bg-\[\#102040\] {
+  background-color: #FFFFFF !important;
+  box-shadow: 0 2px 10px -2px rgba(2, 27, 84, 0.06);
+}
+html.theme-light .bg-\[\#102040\]\/90,
+html.theme-light .bg-\[\#102040\]\/80,
+html.theme-light .bg-\[\#102040\]\/70,
+html.theme-light .bg-\[\#102040\]\/60,
+html.theme-light .bg-\[\#102040\]\/50,
+html.theme-light .bg-\[\#102040\]\/40 {
+  background-color: #F8FAFF !important;
+}
+
+/* Borders */
+html.theme-light .border-\[\#1E355E\],
+html.theme-light .border-\[\#1E355E\]\/80,
+html.theme-light .border-\[\#1E355E\]\/70,
+html.theme-light .border-\[\#1E355E\]\/60,
+html.theme-light .border-\[\#1E355E\]\/50 {
+  border-color: #D5E0F0 !important;
+}
+html.theme-light .divide-\[\#1E355E\] > :not([hidden]) ~ :not([hidden]),
+html.theme-light .divide-\[\#1E355E\]\/50 > :not([hidden]) ~ :not([hidden]) {
+  border-color: #E2E8F0 !important;
+}
+
+/* Typography */
+html.theme-light .text-\[\#F8FAFC\] {
+  color: #021B54 !important;
+}
+html.theme-light .text-\[\#94A3B8\],
+html.theme-light .text-\[\#94A3B8\]\/80,
+html.theme-light .text-\[\#94A3B8\]\/70 {
+  color: #475569 !important;
+}
+html.theme-light .text-\[\#38BDF8\] {
+  color: #0066FF !important;
+}
+
+/* Hover States */
+html.theme-light .hover\:bg-\[\#102040\]:hover,
+html.theme-light .hover\:bg-\[\#102040\]\/70:hover,
+html.theme-light .hover\:bg-\[\#102040\]\/60:hover,
+html.theme-light .hover\:bg-\[\#102040\]\/50:hover {
+  background-color: #EBF3FF !important;
+}
+html.theme-light .hover\:text-\[\#F8FAFC\]:hover {
+  color: #021B54 !important;
+}
+html.theme-light .hover\:text-\[\#38BDF8\]:hover {
+  color: #0066FF !important;
+}
+
+/* Semantic Trading Colors (High Contrast pada Background Terang) */
+html.theme-light .text-emerald-300,
+html.theme-light .text-emerald-400 {
+  color: #047857 !important;
+}
+html.theme-light .text-rose-300,
+html.theme-light .text-rose-400 {
+  color: #BE123C !important;
+}
+html.theme-light .text-amber-300,
+html.theme-light .text-amber-400 {
+  color: #B45309 !important;
+}
+html.theme-light .text-sky-300,
+html.theme-light .text-sky-400 {
+  color: #0369A1 !important;
+}
+html.theme-light .bg-\[\#0F6B50\] {
+  background-color: #059669 !important;
+  color: #FFFFFF !important;
+}
+html.theme-light .bg-\[\#0F6B50\] .text-\[\#F8FAFC\],
+html.theme-light .bg-\[\#0F6B50\] {
+  color: #FFFFFF !important;
+}
+html.theme-light .bg-\[\#0066FF\] {
+  color: #FFFFFF !important;
+}
+
+/* Shadow penyesuaian agar lebih lembut di Light Mode */
+html.theme-light .app-sidebar {
+  box-shadow: 2px 0 18px rgba(2, 27, 84, 0.06);
+}
+html.theme-light .app-bottom-nav {
+  box-shadow: 0 -6px 24px rgba(2, 27, 84, 0.1) !important;
 }
 
 /* Sembunyikan scrollbar pada horizontal pill tabs di mobile */

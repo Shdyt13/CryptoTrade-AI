@@ -1,0 +1,13 @@
+{
+  "name": "forex-dukascopy-bridge",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Internal HTTP bridge for Dukascopy Node market data",
+  "main": "server.cjs",
+  "scripts": {
+    "start": "node server.cjs"
+  },
+  "dependencies": {
+    "dukascopy-node": "1.51.1"
+  }
+}
